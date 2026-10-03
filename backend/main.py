@@ -99,6 +99,41 @@ class AnalysisResult(BaseModel):
     draft: Draft | None
 
 
+class ReviewAnalysisRequest(BaseModel):
+    reviews: list[str] = Field(
+        ...,
+        min_length=1,
+        examples=[
+            [
+                "The coffee tasting was amazing but it was hard to find the farm.",
+                "Noor was kind and the tour felt authentic.",
+            ]
+        ],
+    )
+
+    @field_validator("reviews")
+    @classmethod
+    def reviews_must_have_text(cls, value: list[str]) -> list[str]:
+        cleaned = [review.strip() for review in value if review.strip()]
+        if not cleaned:
+            raise ValueError("At least one non-blank review is required.")
+        return cleaned
+
+
+class ReviewEvidence(BaseModel):
+    theme: str
+    matches: list[str]
+
+
+class ReviewAnalysisResult(BaseModel):
+    topThemes: list[str]
+    visitorPainPoints: list[str]
+    recommendedAction: str
+    confidence: float
+    evidence: list[ReviewEvidence]
+    status: Literal["ok", "needs_person"]
+
+
 @app.get("/health")
 async def health_check():
     return {"status": "ok", "service": "guest-book-api"}
@@ -108,7 +143,25 @@ async def health_check():
 async def root():
     return {
         "message": "Guest Book backend is running",
-        "endpoints": ["/health", "/api/analyze", "/api/demo-messages"],
+        "endpoints": [
+            "/health",
+            "/api/config",
+            "/api/analyze",
+            "/api/demo-messages",
+            "/api/reviews/analyze",
+        ],
+    }
+
+
+@app.get("/api/config")
+async def config():
+    return {
+        "localLang": LOCAL_LANG,
+        "supportedTouristLangs": list(SUPPORTED_TOURIST_LANGS),
+        "intents": ["price", "availability", "booking", "directions", "what_to_bring", "other"],
+        "lowConfidenceThreshold": LOW_CONFIDENCE_THRESHOLD,
+        "offlineCapable": True,
+        "replyMode": "fixed_templates_only",
     }
 
 
@@ -151,6 +204,11 @@ async def analyze(request: AnalyzeRequest) -> AnalysisResult:
 async def demo_messages():
     with TESTSET_PATH.open("r", encoding="utf-8") as testset_file:
         return {"messages": json.load(testset_file)}
+
+
+@app.post("/api/reviews/analyze", response_model=ReviewAnalysisResult)
+async def analyze_reviews(request: ReviewAnalysisRequest) -> ReviewAnalysisResult:
+    return build_review_analysis(request.reviews)
 
 
 def load_templates() -> list[dict]:
@@ -624,3 +682,64 @@ def fill_template(template_text: str, slots: Slots) -> str:
     for key, value in replacements.items():
         filled = filled.replace("{" + key + "}", value)
     return filled
+
+
+def build_review_analysis(reviews: list[str]) -> ReviewAnalysisResult:
+    combined = normalize(" ".join(reviews))
+    theme_markers = {
+        "coffee tasting": ["coffee", "tasting", "beans", "roast", "cafe", "kaffee"],
+        "hospitality": ["kind", "friendly", "welcome", "host", "noor", "authentic"],
+        "directions": ["hard to find", "lost", "directions", "address", "sign", "road"],
+        "pricing": ["price", "cost", "expensive", "cheap", "value"],
+        "booking": ["book", "booking", "reserve", "confirm", "message"],
+        "comfort": ["shade", "water", "hot", "shoes", "walk", "tired"],
+    }
+    pain_markers = {
+        "hard to find the farm": ["hard to find", "lost", "directions", "address", "sign"],
+        "unclear pricing": ["price", "cost", "expensive"],
+        "visitors need preparation info": ["hot", "water", "shoes", "walk", "tired"],
+        "booking confirmation could be clearer": ["booking", "confirm", "message"],
+    }
+
+    scored_themes = []
+    evidence = []
+    for theme, markers in theme_markers.items():
+        matches = [marker for marker in markers if marker in combined]
+        if matches:
+            scored_themes.append((theme, len(matches)))
+            evidence.append(ReviewEvidence(theme=theme, matches=matches[:4]))
+
+    scored_themes.sort(key=lambda item: item[1], reverse=True)
+    top_themes = [theme for theme, _score in scored_themes[:3]]
+
+    pain_points = []
+    for pain_point, markers in pain_markers.items():
+        if any(marker in combined for marker in markers):
+            pain_points.append(pain_point)
+
+    recommended_action = choose_review_action(top_themes, pain_points)
+    confidence = 0.42 if not top_themes else min(0.62 + (len(top_themes) * 0.1), 0.9)
+    status = "ok" if top_themes else "needs_person"
+
+    return ReviewAnalysisResult(
+        topThemes=top_themes,
+        visitorPainPoints=pain_points,
+        recommendedAction=recommended_action,
+        confidence=round(confidence, 2),
+        evidence=evidence,
+        status=status,
+    )
+
+
+def choose_review_action(top_themes: list[str], pain_points: list[str]) -> str:
+    if "hard to find the farm" in pain_points:
+        return "Send clearer directions before each visit and add a landmark-based meeting point."
+    if "unclear pricing" in pain_points:
+        return "Send the price and what is included before the visitor confirms."
+    if "visitors need preparation info" in pain_points:
+        return "Add a short what-to-bring message with shoes, water, sun protection, and timing."
+    if "coffee tasting" in top_themes:
+        return "Promote the coffee tasting as the main highlight in future replies."
+    if "hospitality" in top_themes:
+        return "Use the personal host experience as a selling point in follow-up messages."
+    return "Ask a person to review these comments before changing the tour offer."

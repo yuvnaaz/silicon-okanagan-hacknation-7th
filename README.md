@@ -32,8 +32,10 @@ uvicorn main:app --reload
 The backend exposes:
 
 - `GET /health`
+- `GET /api/config`
 - `POST /api/analyze`
 - `GET /api/demo-messages`
+- `POST /api/reviews/analyze`
 
 Example:
 
@@ -50,6 +52,20 @@ The frontend input screen should send the pasted tourist message as `text`. The 
 - `uncertainFields` for highlighted fields
 - `status`, where `needs_person` means show "Not sure, ask a person"
 - `draft`, which is `null` unless it is safe to show a fixed-template reply
+
+The optional feedback screen can send guest review text to `/api/reviews/analyze`:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/reviews/analyze \
+  -H 'Content-Type: application/json' \
+  -d '{"reviews":["The coffee tasting was amazing but it was hard to find the farm.","Noor was kind and the tour felt authentic."]}'
+```
+
+Run backend checks with:
+
+```bash
+python -m unittest backend.test_api
+```
 
 ## Notes
 
