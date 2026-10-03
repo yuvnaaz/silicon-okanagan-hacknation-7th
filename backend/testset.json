@@ -1,0 +1,47 @@
+[
+  {
+    "text": "Hi Noor, can we book a coffee farm tour tomorrow for 3 people?",
+    "lang": "en",
+    "intent": "booking",
+    "slots": {
+      "date": "tomorrow",
+      "groupSize": 3
+    }
+  },
+  {
+    "text": "Hallo, was kostet eine Tour fuer 4 Personen?",
+    "lang": "de",
+    "intent": "price",
+    "slots": {
+      "date": null,
+      "groupSize": 4
+    }
+  },
+  {
+    "text": "Hola, como llegamos a la granja?",
+    "lang": "es",
+    "intent": "directions",
+    "slots": {
+      "date": null,
+      "groupSize": null
+    }
+  },
+  {
+    "text": "Bonjour, etes-vous disponible le 2026-10-04?",
+    "lang": "fr",
+    "intent": "availability",
+    "slots": {
+      "date": "2026-10-04",
+      "groupSize": null
+    }
+  },
+  {
+    "text": "Can we wear sandals or should we bring walking shoes?",
+    "lang": "en",
+    "intent": "what_to_bring",
+    "slots": {
+      "date": null,
+      "groupSize": null
+    }
+  }
+]
