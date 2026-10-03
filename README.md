@@ -33,6 +33,7 @@ The backend exposes:
 
 - `GET /health`
 - `POST /api/analyze`
+- `GET /api/demo-messages`
 
 Example:
 
@@ -41,6 +42,14 @@ curl -X POST http://127.0.0.1:8000/api/analyze \
   -H 'Content-Type: application/json' \
   -d '{"text":"Hi Noor, can we book a coffee farm tour tomorrow for 3 people?"}'
 ```
+
+The frontend input screen should send the pasted tourist message as `text`. The response includes:
+
+- `summaryForNoor` for the booking card
+- `slots.date`, `slots.groupSize`, and `slots.specialNeeds`
+- `uncertainFields` for highlighted fields
+- `status`, where `needs_person` means show "Not sure, ask a person"
+- `draft`, which is `null` unless it is safe to show a fixed-template reply
 
 ## Notes
 

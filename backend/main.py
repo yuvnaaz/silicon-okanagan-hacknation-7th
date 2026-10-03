@@ -7,10 +7,11 @@ from typing import Literal
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 BASE_DIR = Path(__file__).resolve().parent
 TEMPLATES_PATH = BASE_DIR / "templates.json"
+TESTSET_PATH = BASE_DIR / "testset.json"
 
 Intent = Literal[
     "price",
@@ -40,7 +41,19 @@ app.add_middleware(
 
 
 class AnalyzeRequest(BaseModel):
-    text: str = Field(..., min_length=1)
+    text: str = Field(
+        ...,
+        min_length=1,
+        examples=["Hi Noor, can we book a coffee farm tour tomorrow for 3 people?"],
+    )
+
+    @field_validator("text")
+    @classmethod
+    def text_must_not_be_blank(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Message text cannot be blank.")
+        return cleaned
 
 
 class DateSlot(BaseModel):
@@ -73,12 +86,15 @@ class Draft(BaseModel):
 
 
 class AnalysisResult(BaseModel):
+    originalText: str
     detectedLang: str
     langConfidence: float
     intent: Intent
     intentConfidence: float
     slots: Slots
     missing: list[str]
+    uncertainFields: list[str]
+    summaryForNoor: str
     status: Literal["ok", "needs_person"]
     draft: Draft | None
 
@@ -92,17 +108,24 @@ async def health_check():
 async def root():
     return {
         "message": "Guest Book backend is running",
-        "endpoints": ["/health", "/api/analyze"],
+        "endpoints": ["/health", "/api/analyze", "/api/demo-messages"],
     }
 
 
 @app.post("/api/analyze", response_model=AnalysisResult)
 async def analyze(request: AnalyzeRequest) -> AnalysisResult:
-    text = request.text.strip()
+    text = request.text
     detected_lang, lang_confidence = detect_language(text)
     intent, intent_confidence = detect_intent(text)
     slots = extract_slots(text)
     missing = find_missing_fields(intent, slots)
+    uncertain_fields = find_uncertain_fields(
+        lang_confidence=lang_confidence,
+        intent=intent,
+        intent_confidence=intent_confidence,
+        slots=slots,
+        missing=missing,
+    )
     status = get_status(lang_confidence, intent, intent_confidence)
     draft = None
 
@@ -110,15 +133,24 @@ async def analyze(request: AnalyzeRequest) -> AnalysisResult:
         draft = build_draft(intent, detected_lang, slots, missing)
 
     return AnalysisResult(
+        originalText=text,
         detectedLang=detected_lang,
         langConfidence=lang_confidence,
         intent=intent,
         intentConfidence=intent_confidence,
         slots=slots,
         missing=missing,
+        uncertainFields=uncertain_fields,
+        summaryForNoor=build_summary_for_noor(intent, slots, missing, uncertain_fields),
         status=status,
         draft=draft,
     )
+
+
+@app.get("/api/demo-messages")
+async def demo_messages():
+    with TESTSET_PATH.open("r", encoding="utf-8") as testset_file:
+        return {"messages": json.load(testset_file)}
 
 
 def load_templates() -> list[dict]:
@@ -481,6 +513,65 @@ def find_missing_fields(intent: Intent, slots: Slots) -> list[str]:
         missing.append("date")
 
     return missing
+
+
+def find_uncertain_fields(
+    lang_confidence: float,
+    intent: Intent,
+    intent_confidence: float,
+    slots: Slots,
+    missing: list[str],
+) -> list[str]:
+    uncertain = list(missing)
+
+    if lang_confidence < LOW_CONFIDENCE_THRESHOLD:
+        uncertain.append("language")
+    if intent == "other" or intent_confidence < LOW_CONFIDENCE_THRESHOLD:
+        uncertain.append("intent")
+    if slots.date.ambiguous and "date" not in uncertain:
+        uncertain.append("date")
+
+    return sorted(set(uncertain))
+
+
+def build_summary_for_noor(
+    intent: Intent,
+    slots: Slots,
+    missing: list[str],
+    uncertain_fields: list[str],
+) -> str:
+    if intent == "other":
+        return "I am not sure what this visitor needs. Ask a person to review the message."
+
+    intent_labels = {
+        "price": "The visitor is asking about the tour price.",
+        "availability": "The visitor is asking if a tour time is available.",
+        "booking": "The visitor wants to book a farm tour.",
+        "directions": "The visitor needs directions to the farm.",
+        "what_to_bring": "The visitor is asking what to bring or wear.",
+    }
+    details = []
+
+    if slots.date.value:
+        details.append(f"date: {slots.date.value}")
+    elif slots.date.raw:
+        details.append(f"unclear date: {slots.date.raw}")
+
+    if slots.groupSize.value is not None:
+        details.append(f"group size: {slots.groupSize.value}")
+
+    if slots.specialNeeds.value:
+        details.append(f"special note: {slots.specialNeeds.value}")
+
+    summary = intent_labels.get(intent, "The visitor sent a message.")
+    if details:
+        summary = f"{summary} Details found: {', '.join(details)}."
+    if missing:
+        summary = f"{summary} Missing: {', '.join(missing)}."
+    if uncertain_fields:
+        summary = f"{summary} Check: {', '.join(uncertain_fields)}."
+
+    return summary
 
 
 def get_status(lang_confidence: float, intent: Intent, intent_confidence: float) -> Literal["ok", "needs_person"]:
