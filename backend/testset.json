@@ -1,6 +1,6 @@
 [
   {
-    "text": "Hi Noor, can we book a coffee farm tour tomorrow for 3 people?",
+    "text": "Hi, can we book a coffee farm tour tomorrow for 3 people?",
     "lang": "en",
     "intent": "booking",
     "slots": {
@@ -42,6 +42,24 @@
     "slots": {
       "date": null,
       "groupSize": null
+    }
+  },
+  {
+    "text": "Can we book a farm tour on October 4 for a group of 5?",
+    "lang": "en",
+    "intent": "booking",
+    "slots": {
+      "date": "october 4",
+      "groupSize": 5
+    }
+  },
+  {
+    "text": "We are 4 visitors. How much does the coffee tour cost?",
+    "lang": "en",
+    "intent": "price",
+    "slots": {
+      "date": null,
+      "groupSize": 4
     }
   }
 ]

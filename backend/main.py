@@ -31,7 +31,7 @@ LOW_CONFIDENCE_THRESHOLD = 0.58
 
 app = FastAPI(
     title="Guest Book API",
-    description="Offline-safe backend contract for Noor's tourism Guest Book prototype.",
+    description="Offline-safe backend contract for a small tourism operator Guest Book prototype.",
 )
 
 app.add_middleware(
@@ -46,7 +46,7 @@ class AnalyzeRequest(BaseModel):
     text: str = Field(
         ...,
         min_length=1,
-        examples=["Hi Noor, can we book a coffee farm tour tomorrow for 3 people?"],
+        examples=["Hi, can we book a coffee farm tour tomorrow for 3 people?"],
     )
 
     @field_validator("text")
@@ -83,6 +83,7 @@ class Slots(BaseModel):
 class Draft(BaseModel):
     templateId: str
     touristText: str
+    localText: str
     noorText: str
     noorAudioUrl: str | None
 
@@ -96,6 +97,7 @@ class AnalysisResult(BaseModel):
     slots: Slots
     missing: list[str]
     uncertainFields: list[str]
+    summaryForOperator: str
     summaryForNoor: str
     status: Literal["ok", "needs_person"]
     draft: Draft | None
@@ -196,7 +198,8 @@ async def analyze(request: AnalyzeRequest) -> AnalysisResult:
         slots=slots,
         missing=missing,
         uncertainFields=uncertain_fields,
-        summaryForNoor=build_summary_for_noor(intent, slots, missing, uncertain_fields),
+        summaryForOperator=build_summary_for_operator(intent, slots, missing, uncertain_fields),
+        summaryForNoor=build_summary_for_operator(intent, slots, missing, uncertain_fields),
         status=status,
         draft=draft,
     )
@@ -222,28 +225,37 @@ def normalize(text: str) -> str:
     return text.casefold()
 
 
+def marker_in_text(marker: str, body: str) -> bool:
+    return re.search(rf"(?<!\w){re.escape(marker)}(?!\w)", body) is not None
+
+
 def detect_language(text: str) -> tuple[str, float]:
     body = normalize(text)
     language_markers = {
         "de": [
             "hallo",
+            "guten tag",
             "morgen",
             "danke",
             "preis",
             "personen",
+            "person",
             "buchen",
             "besuchen",
             "wegbeschreibung",
             "bauernhof",
+            "hof",
             "kaffee",
         ],
         "es": [
             "hola",
+            "buenos dias",
             "mañana",
             "manana",
             "gracias",
             "precio",
             "personas",
+            "persona",
             "reservar",
             "visitar",
             "dirección",
@@ -253,10 +265,12 @@ def detect_language(text: str) -> tuple[str, float]:
         ],
         "fr": [
             "bonjour",
+            "salut",
             "demain",
             "merci",
             "prix",
             "personnes",
+            "personne",
             "réserver",
             "reserver",
             "visiter",
@@ -270,9 +284,12 @@ def detect_language(text: str) -> tuple[str, float]:
             "hi",
             "tomorrow",
             "thanks",
+            "thank you",
             "price",
             "people",
+            "person",
             "book",
+            "booking",
             "visit",
             "directions",
             "farm",
@@ -280,7 +297,7 @@ def detect_language(text: str) -> tuple[str, float]:
         ],
     }
     scores = {
-        lang: sum(1 for marker in markers if marker in body)
+        lang: sum(1 for marker in markers if marker_in_text(marker, body))
         for lang, markers in language_markers.items()
     }
     best_lang = max(scores, key=scores.get)
@@ -299,19 +316,27 @@ def detect_intent(text: str) -> tuple[Intent, float]:
         "price": [
             "price",
             "cost",
+            "how much",
             "pay",
             "fee",
+            "rate",
+            "rates",
+            "tariff",
             "preis",
             "kosten",
             "kostet",
+            "wieviel",
+            "wie viel",
             "cuánto",
             "cuanto",
             "precio",
             "cuesta",
+            "tarifa",
             "prix",
             "combien",
             "coute",
             "coûte",
+            "tarif",
         ],
         "availability": [
             "available",
@@ -319,12 +344,22 @@ def detect_intent(text: str) -> tuple[Intent, float]:
             "space",
             "free",
             "availability",
+            "slot",
+            "slots",
+            "time",
+            "times",
             "verfügbar",
             "verfugbar",
             "frei",
+            "platz",
+            "plätze",
+            "platze",
             "disponible",
+            "horario",
             "ouvert",
             "place",
+            "disponibilite",
+            "disponibilité",
         ],
         "booking": [
             "book",
@@ -334,14 +369,19 @@ def detect_intent(text: str) -> tuple[Intent, float]:
             "visit",
             "tour",
             "come",
+            "hold",
+            "confirm",
             "buchen",
             "reservieren",
             "besuchen",
+            "tour buchen",
             "visitar",
             "reservar",
+            "reserva",
             "réserver",
             "reserver",
             "visiter",
+            "reservation",
         ],
         "directions": [
             "direction",
@@ -350,33 +390,49 @@ def detect_intent(text: str) -> tuple[Intent, float]:
             "address",
             "find",
             "route",
+            "map",
+            "location",
+            "landmark",
             "wegbeschreibung",
             "adresse",
             "finden",
+            "anfahrt",
             "dirección",
             "direccion",
             "llegar",
             "llegamos",
+            "ubicacion",
+            "ubicación",
             "itinéraire",
             "itineraire",
             "adresse",
+            "trouver",
         ],
         "what_to_bring": [
             "bring",
             "wear",
             "shoes",
             "clothes",
+            "water",
+            "hat",
+            "sunscreen",
+            "prepare",
             "mitbringen",
             "tragen",
+            "schuhe",
+            "wasser",
             "zapatos",
             "ropa",
+            "agua",
+            "llevar",
             "apporter",
             "porter",
             "chaussures",
+            "eau",
         ],
     }
     scores = {
-        intent: sum(1 for marker in markers if marker in body)
+        intent: sum(1 for marker in markers if marker_in_text(marker, body))
         for intent, markers in intent_markers.items()
     }
     best_intent = max(scores, key=scores.get)
@@ -399,10 +455,20 @@ def extract_slots(text: str) -> Slots:
 
 def extract_date(text: str) -> DateSlot:
     body = normalize(text)
+    months = (
+        "jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|"
+        "aug|august|sep|sept|september|oct|october|nov|november|dec|december|"
+        "enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|"
+        "noviembre|diciembre|janvier|fevrier|février|mars|avril|mai|juin|"
+        "juillet|aout|août|septembre|octobre|novembre|decembre|décembre|"
+        "januar|februar|maerz|märz|april|mai|juni|juli|august|september|"
+        "oktober|november|dezember"
+    )
     date_patterns = [
         r"\b\d{4}-\d{2}-\d{2}\b",
         r"\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b",
-        r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b",
+        rf"\b(?:{months})\.?\s+\d{{1,2}}(?:,\s*\d{{4}})?\b",
+        rf"\b\d{{1,2}}\s+(?:{months})\.?(?:\s+\d{{4}})?\b",
     ]
 
     for pattern in date_patterns:
@@ -467,13 +533,17 @@ def extract_date(text: str) -> DateSlot:
 
 def extract_group_size(text: str) -> GroupSizeSlot:
     body = normalize(text)
-    digit_match = re.search(
+    digit_patterns = [
         r"\b(?:for|für|fur|para|pour)?\s*(\d{1,2})\s*(?:people|persons|guests|visitors|personas|personnes|personen)\b",
-        body,
-    )
-    if digit_match:
-        raw = digit_match.group(0).strip()
-        return GroupSizeSlot(value=int(digit_match.group(1)), raw=raw)
+        r"\b(?:group|party|family|booking)\s+of\s+(\d{1,2})\b",
+        r"\b(?:we are|we're|somos|wir sind|nous sommes)\s+(\d{1,2})\b",
+        r"\b(\d{1,2})\s*(?:of us|in our group|in my group)\b",
+    ]
+    for pattern in digit_patterns:
+        digit_match = re.search(pattern, body)
+        if digit_match:
+            raw = digit_match.group(0).strip()
+            return GroupSizeSlot(value=int(digit_match.group(1)), raw=raw)
 
     number_words = {
         "one": 1,
@@ -520,7 +590,7 @@ def extract_group_size(text: str) -> GroupSizeSlot:
     }
 
     for word, value in number_words.items():
-        if re.search(rf"\b{re.escape(word)}\b", body):
+        if marker_in_text(word, body):
             return GroupSizeSlot(value=value, raw=word)
 
     return GroupSizeSlot(value=None, raw="")
@@ -594,7 +664,7 @@ def find_uncertain_fields(
     return sorted(set(uncertain))
 
 
-def build_summary_for_noor(
+def build_summary_for_operator(
     intent: Intent,
     slots: Slots,
     missing: list[str],
@@ -669,6 +739,7 @@ def build_draft(
     return Draft(
         templateId=template["id"],
         touristText=tourist_text,
+        localText=noor_text,
         noorText=noor_text,
         noorAudioUrl=audio,
     )
@@ -690,7 +761,7 @@ def build_review_analysis(reviews: list[str]) -> ReviewAnalysisResult:
     combined = normalize(" ".join(reviews))
     theme_markers = {
         "coffee tasting": ["coffee", "tasting", "beans", "roast", "cafe", "kaffee"],
-        "hospitality": ["kind", "friendly", "welcome", "host", "noor", "authentic"],
+        "hospitality": ["kind", "friendly", "welcome", "host", "operator", "authentic"],
         "directions": ["hard to find", "lost", "directions", "address", "sign", "road"],
         "pricing": ["price", "cost", "expensive", "cheap", "value"],
         "booking": ["book", "booking", "reserve", "confirm", "message"],

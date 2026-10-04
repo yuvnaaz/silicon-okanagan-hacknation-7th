@@ -5,10 +5,10 @@
     "slots": ["groupSize"],
     "text": {
       "en": "The farm tour price is confirmed when I know your group size. How many people are coming?",
-      "de": "Der Preis fuer die Farmtour wird bestaetigt, wenn ich die Gruppengroesse kenne. Wie viele Personen kommen?",
-      "es": "El precio del tour se confirma cuando sepa el tamano del grupo. Cuantas personas vienen?",
-      "fr": "Le prix de la visite sera confirme quand je connaitrai la taille du groupe. Combien de personnes viennent?",
-      "sw": "Bei ya ziara itathibitishwa nikijua ukubwa wa kundi. Watu wangapi wanakuja?"
+      "de": "Der Preis fuer die Farmtour wird bestaetigt, sobald die Gruppengroesse klar ist. Wie viele Personen kommen?",
+      "es": "El precio del tour se confirma cuando el tamano del grupo esta claro. Cuantas personas vienen?",
+      "fr": "Le prix de la visite sera confirme quand la taille du groupe sera claire. Combien de personnes viennent?",
+      "sw": "Bei ya ziara itathibitishwa ukubwa wa kundi ukieleweka. Watu wangapi wanakuja?"
     },
     "audio": {
       "sw": "/audio/price-confirm.mp3"
@@ -34,11 +34,11 @@
     "intent": "availability",
     "slots": ["date"],
     "text": {
-      "en": "I may have space on {date}. Please confirm your group size before I reserve the visit.",
-      "de": "Ich habe moeglicherweise Platz am {date}. Bitte bestaetigen Sie die Gruppengroesse, bevor ich den Besuch reserviere.",
-      "es": "Puede que tenga espacio el {date}. Por favor confirma el tamano del grupo antes de reservar la visita.",
-      "fr": "Je peux avoir de la place le {date}. Veuillez confirmer la taille du groupe avant que je reserve la visite.",
-      "sw": "Huenda nina nafasi tarehe {date}. Tafadhali thibitisha ukubwa wa kundi kabla sijahifadhi ziara."
+      "en": "I may have space on {date}. Please confirm the group size before I hold the visit time.",
+      "de": "Ich habe moeglicherweise Platz am {date}. Bitte bestaetigen Sie die Gruppengroesse, bevor ich die Besuchszeit halte.",
+      "es": "Puede que tenga espacio el {date}. Por favor confirma el tamano del grupo antes de guardar la hora.",
+      "fr": "Je peux avoir de la place le {date}. Veuillez confirmer la taille du groupe avant que je garde l'heure.",
+      "sw": "Huenda kuna nafasi tarehe {date}. Tafadhali thibitisha ukubwa wa kundi kabla ya kuhifadhi muda wa ziara."
     },
     "audio": {
       "sw": "/audio/availability-confirm.mp3"
@@ -64,11 +64,11 @@
     "intent": "booking",
     "slots": ["date", "groupSize"],
     "text": {
-      "en": "Yes, I can prepare a farm tour for {groupSize} people on {date}. Please confirm before I hold the spot.",
-      "de": "Ja, ich kann am {date} eine Farmtour fuer {groupSize} Personen vorbereiten. Bitte bestaetigen Sie, bevor ich den Platz halte.",
-      "es": "Si, puedo preparar un tour de la granja para {groupSize} personas el {date}. Por favor confirma antes de guardar el espacio.",
-      "fr": "Oui, je peux preparer une visite de la ferme pour {groupSize} personnes le {date}. Veuillez confirmer avant que je garde la place.",
-      "sw": "Ndiyo, ninaweza kuandaa ziara ya shamba kwa watu {groupSize} tarehe {date}. Tafadhali thibitisha kabla sijahifadhi nafasi."
+      "en": "Yes, I can prepare a farm tour for {groupSize} people on {date}. Please confirm and I will hold the visit time.",
+      "de": "Ja, ich kann am {date} eine Farmtour fuer {groupSize} Personen vorbereiten. Bitte bestaetigen Sie, dann halte ich die Besuchszeit.",
+      "es": "Si, puedo preparar un tour de la granja para {groupSize} personas el {date}. Por favor confirma y guardare la hora.",
+      "fr": "Oui, je peux preparer une visite de la ferme pour {groupSize} personnes le {date}. Veuillez confirmer et je garderai l'heure.",
+      "sw": "Ndiyo, ninaweza kuandaa ziara ya shamba kwa watu {groupSize} tarehe {date}. Tafadhali thibitisha nami nitahifadhi muda wa ziara."
     },
     "audio": {
       "sw": "/audio/booking-confirm.mp3"
@@ -79,11 +79,11 @@
     "intent": "booking_missing",
     "slots": ["date", "groupSize"],
     "text": {
-      "en": "I can help with a farm tour. Please confirm the exact date and how many people are coming.",
-      "de": "Ich kann mit einer Farmtour helfen. Bitte bestaetigen Sie das genaue Datum und wie viele Personen kommen.",
-      "es": "Puedo ayudar con un tour de la granja. Por favor confirma la fecha exacta y cuantas personas vienen.",
-      "fr": "Je peux aider pour une visite de la ferme. Veuillez confirmer la date exacte et le nombre de personnes.",
-      "sw": "Ninaweza kusaidia kupanga ziara ya shamba. Tafadhali thibitisha tarehe kamili na watu wangapi wanakuja."
+      "en": "I can help with a farm tour. Please confirm the exact date and group size before I hold a visit time.",
+      "de": "Ich kann mit einer Farmtour helfen. Bitte bestaetigen Sie das genaue Datum und die Gruppengroesse, bevor ich eine Besuchszeit halte.",
+      "es": "Puedo ayudar con un tour de la granja. Por favor confirma la fecha exacta y el tamano del grupo antes de guardar una hora.",
+      "fr": "Je peux aider pour une visite de la ferme. Veuillez confirmer la date exacte et la taille du groupe avant que je garde une heure.",
+      "sw": "Ninaweza kusaidia kupanga ziara ya shamba. Tafadhali thibitisha tarehe kamili na ukubwa wa kundi kabla ya kuhifadhi muda."
     },
     "audio": {
       "sw": "/audio/booking-missing-details.mp3"
@@ -94,11 +94,11 @@
     "intent": "directions",
     "slots": [],
     "text": {
-      "en": "I can send simple directions to the farm. Please travel before dark and message me when you reach the village center.",
-      "de": "Ich kann einfache Wegbeschreibungen zur Farm senden. Bitte reisen Sie vor Einbruch der Dunkelheit und schreiben Sie mir, wenn Sie das Dorfzentrum erreichen.",
-      "es": "Puedo enviar instrucciones sencillas para llegar a la granja. Por favor viaja antes de que oscurezca y escribeme al llegar al centro del pueblo.",
-      "fr": "Je peux envoyer des indications simples pour arriver a la ferme. Veuillez voyager avant la nuit et m'envoyer un message au centre du village.",
-      "sw": "Ninaweza kutuma maelekezo rahisi ya kufika shambani. Tafadhali safiri kabla ya giza na unitumie ujumbe ukifika katikati ya kijiji."
+      "en": "I can send simple landmark-based directions to the farm. Please travel before dark and message when you reach the village center.",
+      "de": "Ich kann einfache Wegbeschreibungen mit Orientierungspunkten zur Farm senden. Bitte reisen Sie vor Einbruch der Dunkelheit und schreiben Sie, wenn Sie das Dorfzentrum erreichen.",
+      "es": "Puedo enviar instrucciones sencillas con puntos de referencia para llegar a la granja. Por favor viaja antes de que oscurezca y escribe al llegar al centro del pueblo.",
+      "fr": "Je peux envoyer des indications simples avec des reperes pour arriver a la ferme. Veuillez voyager avant la nuit et envoyer un message au centre du village.",
+      "sw": "Ninaweza kutuma maelekezo rahisi yenye alama za njia za kufika shambani. Tafadhali safiri kabla ya giza na tuma ujumbe ukifika katikati ya kijiji."
     },
     "audio": {
       "sw": "/audio/directions-confirm.mp3"

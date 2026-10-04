@@ -25,7 +25,7 @@ class GuestBookApiTests(unittest.TestCase):
     def test_booking_message_returns_draft_and_uncertain_date(self):
         response = self.client.post(
             "/api/analyze",
-            json={"text": "Hi Noor, can we book a coffee farm tour tomorrow for 3 people?"},
+            json={"text": "Hi, can we book a coffee farm tour tomorrow for 3 people?"},
         )
 
         body = response.json()
@@ -33,7 +33,56 @@ class GuestBookApiTests(unittest.TestCase):
         self.assertEqual(body["intent"], "booking")
         self.assertEqual(body["slots"]["groupSize"]["value"], 3)
         self.assertIn("date", body["uncertainFields"])
+        self.assertIn("summaryForOperator", body)
+        self.assertIn("summaryForNoor", body)
         self.assertIsNotNone(body["draft"])
+        self.assertEqual(body["draft"]["localText"], body["draft"]["noorText"])
+
+    def test_exact_date_booking_returns_draft(self):
+        response = self.client.post(
+            "/api/analyze",
+            json={"text": "Can we book a farm tour on October 4 for a group of 5?"},
+        )
+
+        body = response.json()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(body["intent"], "booking")
+        self.assertEqual(body["slots"]["date"]["value"], "october 4")
+        self.assertEqual(body["slots"]["groupSize"]["value"], 5)
+        self.assertEqual(body["missing"], [])
+        self.assertIsNotNone(body["draft"])
+
+    def test_group_of_pattern_extracts_group_size(self):
+        response = self.client.post(
+            "/api/analyze",
+            json={"text": "We are a group of 5 and want to visit the farm."},
+        )
+
+        body = response.json()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(body["slots"]["groupSize"]["value"], 5)
+
+    def test_we_are_pattern_extracts_group_size(self):
+        response = self.client.post(
+            "/api/analyze",
+            json={"text": "We are 4 visitors. How much does the coffee tour cost?"},
+        )
+
+        body = response.json()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(body["intent"], "price")
+        self.assertEqual(body["slots"]["groupSize"]["value"], 4)
+
+    def test_directions_request_returns_directions_intent(self):
+        response = self.client.post(
+            "/api/analyze",
+            json={"text": "Hola, como llegamos a la granja?"},
+        )
+
+        body = response.json()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(body["intent"], "directions")
+        self.assertEqual(body["status"], "ok")
 
     def test_unknown_message_needs_person_without_draft(self):
         response = self.client.post("/api/analyze", json={"text": "purple bicycle window ocean"})
@@ -60,7 +109,7 @@ class GuestBookApiTests(unittest.TestCase):
             json={
                 "reviews": [
                     "The coffee tasting was amazing but it was hard to find the farm.",
-                    "Noor was kind and the tour felt authentic.",
+                    "The host was kind and the tour felt authentic.",
                 ]
             },
         )
