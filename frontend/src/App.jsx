@@ -1,855 +1,850 @@
-import { useState } from 'react';
+import { useEffect, useState } from "react";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || '';
+const API_BASE = "";
+
+const demoMessages = [
+  "Hi Noor, can we book a coffee farm tour tomorrow for 3 people?",
+  "Hallo, was kostet eine Tour fuer 4 Personen?",
+  "Hola, como llegamos a la granja?",
+  "Bonjour, etes-vous disponible le 2026-10-04?",
+  "Can we wear sandals or should we bring walking shoes?",
+  "purple bicycle window ocean",
+];
 
 export default function App() {
-  const [language, setLanguage] = useState('French');
-  const [message, setMessage] = useState('');
-  const [messages, setMessages] = useState([]);
-  const [isSending, setIsSending] = useState(false);
-  const [error, setError] = useState('');
-  const [showFeedback, setShowFeedback] = useState(false);
-  const [rating, setRating] = useState(0);
-  const [feedback, setFeedback] = useState('');
-  const [submitted, setSubmitted] = useState(false);
-  const [feedbackInsight, setFeedbackInsight] = useState(null);
+  const [message, setMessage] = useState("");
+  const [analysis, setAnalysis] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const languageData = {
-    French: {
-      flag: '🇫🇷',
-      greeting: 'Bonjour ! Comment pouvons-nous vous aider ?',
-      placeholder: 'Écrivez votre message...',
-      reply:
-        'Bonjour ! Nous avons plusieurs options disponibles. Je peux vous aider à trouver une expérience qui vous convient.',
-    },
-    Spanish: {
-      flag: '🇪🇸',
-      greeting: '¡Hola! ¿Cómo podemos ayudarte?',
-      placeholder: 'Escribe tu mensaje...',
-      reply:
-        '¡Hola! Tenemos varias opciones disponibles. Puedo ayudarte a encontrar una experiencia que se adapte a ti.',
-    },
-    German: {
-      flag: '🇩🇪',
-      greeting: 'Hallo! Wie können wir Ihnen helfen?',
-      placeholder: 'Nachricht schreiben...',
-      reply:
-        'Hallo! Wir haben verschiedene Optionen. Ich kann Ihnen helfen, das passende Erlebnis zu finden.',
-    },
-    English: {
-      flag: '🇨🇦',
-      greeting: 'Hi! How can we help you?',
-      placeholder: 'Type your message...',
-      reply:
-        'Hi! We have several options available. I can help you find an experience that works for you.',
-    },
-  };
+  const [outbox, setOutbox] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("noor-outbox") || "[]");
+    } catch {
+      return [];
+    }
+  });
 
-  const currentLanguage = languageData[language];
+  const [reviews, setReviews] = useState(
+    "The coffee tasting was amazing but it was hard to find the farm.\nNoor was kind and the tour felt authentic."
+  );
 
-  async function sendMessage() {
+  const [reviewAnalysis, setReviewAnalysis] = useState(null);
+  const [reviewLoading, setReviewLoading] = useState(false);
+
+  useEffect(() => {
+    localStorage.setItem("noor-outbox", JSON.stringify(outbox));
+  }, [outbox]);
+
+  async function analyzeMessage() {
     if (!message.trim()) return;
 
-    const textToAnalyze = message.trim();
-    const newUserMessage = {
-      sender: 'tourist',
-      text: textToAnalyze,
-    };
-
-    setMessages((currentMessages) => [...currentMessages, newUserMessage]);
-    setMessage('');
-    setError('');
-    setIsSending(true);
+    setLoading(true);
+    setError("");
+    setAnalysis(null);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/analyze`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: textToAnalyze }),
+      const response = await fetch(`${API_BASE}/api/analyze`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          text: message.trim(),
+        }),
       });
 
       if (!response.ok) {
-        throw new Error('Could not analyze this message.');
+        throw new Error("Could not analyze the message.");
       }
 
-      const analysis = await response.json();
-      const aiMessage = {
-        sender: 'ai',
-        text:
-          analysis.status === 'needs_person'
-            ? 'Not sure - ask a person to review this message.'
-            : analysis.draft?.touristText || currentLanguage.reply,
-        analysis,
-      };
-
-      setMessages((currentMessages) => [...currentMessages, aiMessage]);
-    } catch (sendError) {
-      setError(sendError.message);
-      setMessages((currentMessages) => [
-        ...currentMessages,
-        {
-          sender: 'ai',
-          text: 'I could not reach the backend. Please try again when the connection is back.',
-        },
-      ]);
+      const data = await response.json();
+      setAnalysis(data);
+    } catch (err) {
+      setError(err.message || "Something went wrong.");
     } finally {
-      setIsSending(false);
+      setLoading(false);
     }
   }
 
-  async function submitFeedback() {
-    if (!rating || !feedback.trim()) return;
+  function askPerson() {
+    setAnalysis((current) => ({
+      ...current,
+      humanReviewRequested: true,
+    }));
+  }
 
-    setError('');
+  function saveToOutbox() {
+    if (!analysis?.draft) return;
+
+    const item = {
+      id: Date.now(),
+      originalMessage: message,
+      intent: analysis.intent,
+      date: analysis.slots?.date || null,
+      groupSize: analysis.slots?.groupSize || null,
+      reply: analysis.draft.touristText,
+      noorText: analysis.draft.noorText,
+      status: "Queued",
+    };
+
+    setOutbox((current) => [item, ...current]);
+  }
+
+  function approveReply() {
+    if (!analysis?.draft) return;
+
+    saveToOutbox();
+
+    setAnalysis((current) => ({
+      ...current,
+      approved: true,
+    }));
+  }
+
+  function removeFromOutbox(id) {
+    setOutbox((current) => current.filter((item) => item.id !== id));
+  }
+
+  async function analyzeReviews() {
+    const reviewList = reviews
+      .split("\n")
+      .map((review) => review.trim())
+      .filter(Boolean);
+
+    if (!reviewList.length) return;
+
+    setReviewLoading(true);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/reviews/analyze`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reviews: [feedback] }),
+      const response = await fetch(`${API_BASE}/api/reviews/analyze`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          reviews: reviewList,
+        }),
       });
 
       if (!response.ok) {
-        throw new Error('Could not analyze feedback.');
+        throw new Error("Could not analyze reviews.");
       }
 
-      setFeedbackInsight(await response.json());
-      setSubmitted(true);
-    } catch (feedbackError) {
-      setError(feedbackError.message);
+      const data = await response.json();
+      setReviewAnalysis(data);
+    } catch (err) {
+      setError(err.message || "Could not analyze reviews.");
+    } finally {
+      setReviewLoading(false);
     }
   }
 
   return (
-    <div style={styles.page}>
-      {/* Header */}
+    <main style={styles.page}>
       <header style={styles.header}>
-        <div style={styles.logoArea}>
-          <div style={styles.logo}>N</div>
-          <div>
-            <div style={styles.logoText}>NOOR</div>
-            <div style={styles.tagline}>Local experiences, made easy.</div>
-          </div>
+        <div>
+          <div style={styles.logo}>NOOR</div>
+          <div style={styles.subtitle}>Small AI Guest Book</div>
         </div>
 
-        <div style={styles.status}>
-          <span style={styles.statusDot}></span>
-          AI Assistant
+        <div style={styles.headerBadge}>
+          ● Offline-ready demo
         </div>
       </header>
 
-      <main style={styles.container}>
-        {/* Hero */}
-        <section style={styles.hero}>
-          <div style={styles.eyebrow}>WELCOME TO YOUR EXPERIENCE</div>
-          <h1 style={styles.title}>
-            Discover more.
-            <br />
-            <span style={styles.gradientText}>Speak your language.</span>
-          </h1>
-          <p style={styles.subtitle}>
-            Chat with your local host in your preferred language.
-            Noor helps make every interaction simple.
-          </p>
-        </section>
+      <section style={styles.hero}>
+        <h1 style={styles.title}>Guest Book Inbox</h1>
+        <p style={styles.description}>
+          Help Noor understand visitor messages, approve safe replies,
+          and learn from guest feedback.
+        </p>
+      </section>
 
-        {/* Language selector */}
-        <section style={styles.languageCard}>
+      {/* MESSAGE INPUT */}
+      <section style={styles.card}>
+        <div style={styles.sectionHeader}>
           <div>
-            <div style={styles.smallLabel}>YOUR LANGUAGE</div>
-            <div style={styles.languageDescription}>
-              Choose the language you'd like to use.
-            </div>
+            <h2 style={styles.heading}>1. Visitor message</h2>
+            <p style={styles.muted}>
+              Enter a tourist message to analyze.
+            </p>
           </div>
+        </div>
 
-          <select
-            value={language}
-            onChange={(e) => setLanguage(e.target.value)}
-            style={styles.select}
-          >
-            <option value="English">🇨🇦 English</option>
-            <option value="French">🇫🇷 Français</option>
-            <option value="Spanish">🇪🇸 Español</option>
-            <option value="German">🇩🇪 Deutsch</option>
-          </select>
-        </section>
+        <textarea
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+          placeholder="Example: Hi Noor, can we book a coffee farm tour tomorrow for 3 people?"
+          style={styles.textarea}
+          rows={4}
+        />
 
-        {/* Chat */}
-        <section style={styles.chatCard}>
-          <div style={styles.chatHeader}>
-            <div style={styles.hostAvatar}>N</div>
+        <div style={styles.demoRow}>
+          {demoMessages.map((demo, index) => (
+            <button
+              key={index}
+              onClick={() => setMessage(demo)}
+              style={styles.demoButton}
+            >
+              Example {index + 1}
+            </button>
+          ))}
+        </div>
 
+        <button
+          onClick={analyzeMessage}
+          disabled={loading || !message.trim()}
+          style={{
+            ...styles.primaryButton,
+            opacity: loading || !message.trim() ? 0.5 : 1,
+          }}
+        >
+          {loading ? "Analyzing..." : "Analyze message"}
+        </button>
+      </section>
+
+      {error && (
+        <div style={styles.error}>
+          {error}
+        </div>
+      )}
+
+      {/* ANALYSIS */}
+      {analysis && (
+        <section style={styles.card}>
+          <div style={styles.sectionHeader}>
             <div>
-              <div style={styles.hostName}>Noor</div>
-              <div style={styles.online}>
-                <span style={styles.onlineDot}></span>
-                Local host assistant
-              </div>
-            </div>
-          </div>
-
-          <div style={styles.chatBody}>
-            {/* Greeting */}
-            <div style={styles.aiMessage}>
-              <div style={styles.aiAvatar}>N</div>
-              <div style={styles.bubble}>
-                {currentLanguage.greeting}
-              </div>
+              <h2 style={styles.heading}>2. AI analysis</h2>
+              <p style={styles.muted}>
+                The AI helps Noor understand the request. Noor stays in control.
+              </p>
             </div>
 
-            {/* Conversation */}
-            {messages.map((msg, index) => (
-              <div
-                key={index}
-                style={
-                  msg.sender === 'tourist'
-                    ? styles.userMessage
-                    : styles.aiMessage
-                }
-              >
-                {msg.sender === 'ai' && (
-                  <div style={styles.aiAvatar}>N</div>
-                )}
-
-                <div
-                  style={
-                    msg.sender === 'tourist'
-                      ? styles.userBubble
-                      : styles.bubble
-                  }
-                >
-                  {msg.text}
-                  {msg.analysis && (
-                    <div style={styles.analysisCard}>
-                      <div style={styles.analysisLine}>
-                        <strong>For Noor:</strong> {msg.analysis.summaryForNoor}
-                      </div>
-                      <div style={styles.analysisLine}>
-                        <strong>Intent:</strong> {msg.analysis.intent}
-                      </div>
-                      <div style={styles.analysisLine}>
-                        <strong>Group:</strong>{' '}
-                        {msg.analysis.slots.groupSize.value || 'unknown'} ·{' '}
-                        <strong>Date:</strong>{' '}
-                        {msg.analysis.slots.date.value ||
-                          msg.analysis.slots.date.raw ||
-                          'unknown'}
-                      </div>
-                      {msg.analysis.uncertainFields.length > 0 && (
-                        <div style={styles.warningText}>
-                          Check: {msg.analysis.uncertainFields.join(', ')}
-                        </div>
-                      )}
-                      {msg.analysis.draft?.noorText && (
-                        <div style={styles.analysisLine}>
-                          <strong>Noor sees:</strong> {msg.analysis.draft.noorText}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
-
-            {isSending && (
-              <div style={styles.aiMessage}>
-                <div style={styles.aiAvatar}>N</div>
-                <div style={styles.bubble}>Analyzing the message...</div>
-              </div>
-            )}
-
-            {messages.length === 0 && (
-              <div style={styles.exampleBox}>
-                <div style={styles.exampleTitle}>Try asking:</div>
-                <button
-                  style={styles.exampleButton}
-                  onClick={() =>
-                    setMessage(
-                      language === 'French'
-                        ? 'Avez-vous des options végétariennes ?'
-                        : language === 'Spanish'
-                        ? '¿Tienen opciones vegetarianas?'
-                        : language === 'German'
-                        ? 'Haben Sie vegetarische Optionen?'
-                        : 'Do you have vegetarian options?'
-                    )
-                  }
-                >
-                  🍽️ Ask about food options
-                </button>
-
-                <button
-                  style={styles.exampleButton}
-                  onClick={() =>
-                    setMessage(
-                      language === 'French'
-                        ? 'Quelles activités recommandez-vous ?'
-                        : language === 'Spanish'
-                        ? '¿Qué actividades recomienda?'
-                        : language === 'German'
-                        ? 'Welche Aktivitäten empfehlen Sie?'
-                        : 'Hi Noor, can we book a coffee farm tour tomorrow for 3 people?'
-                    )
-                  }
-                >
-                  🗺️ Ask about booking
-                </button>
-              </div>
-            )}
+            <span
+              style={
+                analysis.status === "needs_person"
+                  ? styles.warningBadge
+                  : styles.successBadge
+              }
+            >
+              {analysis.status === "needs_person"
+                ? "Needs person"
+                : "Ready for review"}
+            </span>
           </div>
 
-          {/* Message input */}
-          <div style={styles.inputArea}>
-            <input
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') sendMessage();
-              }}
-              placeholder={currentLanguage.placeholder}
-              style={styles.input}
+          <div style={styles.grid}>
+            <InfoCard
+              title="Intent"
+              value={analysis.intent || "Unknown"}
             />
 
-            <button onClick={sendMessage} style={styles.sendButton}>
-              {isSending ? 'Sending...' : 'Send'} <span>→</span>
-            </button>
+            <InfoCard
+              title="Group size"
+              value={
+                analysis.slots?.groupSize
+                  ? `${analysis.slots.groupSize} people`
+                  : "Not provided"
+              }
+            />
+
+            <InfoCard
+              title="Date"
+              value={analysis.slots?.date || "Not provided"}
+              warning={analysis.uncertainFields?.includes("date")}
+            />
           </div>
 
-          {error && <div style={styles.errorText}>{error}</div>}
-
-          <div style={styles.aiNotice}>
-            Noor uses fixed safe replies and asks for help when unsure.
+          <div style={styles.subCard}>
+            <h3 style={styles.smallHeading}>Operator summary</h3>
+            <p style={styles.bodyText}>
+              {analysis.summaryForNoor || "No summary available."}
+            </p>
           </div>
-        </section>
 
-        {/* Feedback */}
-        <section style={styles.feedbackSection}>
-          {!showFeedback ? (
-            <div style={styles.feedbackPrompt}>
-              <div>
-                <div style={styles.smallLabel}>AFTER YOUR VISIT</div>
-                <h2 style={styles.feedbackTitle}>
-                  How was your experience?
-                </h2>
-                <p style={styles.feedbackText}>
-                  Your feedback helps Noor understand what guests love
-                  and what experiences to offer next.
+          {analysis.uncertainFields?.length > 0 && (
+            <div style={styles.warningBox}>
+              <strong>⚠ Needs confirmation</strong>
+              <p>
+                {analysis.uncertainFields.join(", ")}
+              </p>
+              <p style={styles.smallText}>
+                Noor should confirm these details before approving the reply.
+              </p>
+            </div>
+          )}
+
+          {analysis.draft ? (
+            <>
+              <div style={styles.subCard}>
+                <h3 style={styles.smallHeading}>
+                  Suggested reply to visitor
+                </h3>
+
+                <p style={styles.bodyText}>
+                  {analysis.draft.touristText}
                 </p>
               </div>
 
-              <button
-                style={styles.feedbackButton}
-                onClick={() => setShowFeedback(true)}
-              >
-                Leave feedback →
-              </button>
-            </div>
-          ) : submitted ? (
-            <div style={styles.thankYou}>
-              <div style={styles.checkCircle}>✓</div>
-              <h2>Thank you for your feedback!</h2>
-              <p>
-                Noor will use your feedback to help improve future
-                guest experiences.
-              </p>
-              {feedbackInsight && (
-                <div style={styles.feedbackInsight}>
-                  <div>
-                    <strong>Top themes:</strong>{' '}
-                    {feedbackInsight.topThemes.join(', ') || 'none found'}
-                  </div>
-                  <div>
-                    <strong>Recommended action:</strong>{' '}
-                    {feedbackInsight.recommendedAction}
-                  </div>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div>
-              <div style={styles.smallLabel}>YOUR EXPERIENCE</div>
-              <h2 style={styles.feedbackTitle}>
-                Tell us what you loved.
-              </h2>
+              <div style={styles.subCard}>
+                <h3 style={styles.smallHeading}>
+                  Local-language meaning for Noor
+                </h3>
 
-              <div style={styles.stars}>
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <button
-                    key={star}
-                    onClick={() => setRating(star)}
-                    style={{
-                      ...styles.starButton,
-                      opacity: star <= rating ? 1 : 0.3,
-                    }}
-                  >
-                    ★
-                  </button>
-                ))}
+                <p style={styles.bodyText}>
+                  {analysis.draft.noorText}
+                </p>
               </div>
 
-              <textarea
-                value={feedback}
-                onChange={(e) => setFeedback(e.target.value)}
-                placeholder="What did you enjoy? What could make your next visit even better?"
-                style={styles.textarea}
-              />
+              {analysis.approved ? (
+                <div style={styles.successBox}>
+                  ✓ Reply approved and saved to outbox.
+                </div>
+              ) : (
+                <div style={styles.actionRow}>
+                  <button
+                    onClick={approveReply}
+                    disabled={analysis.status === "needs_person"}
+                    style={{
+                      ...styles.primaryButton,
+                      opacity:
+                        analysis.status === "needs_person" ? 0.4 : 1,
+                    }}
+                  >
+                    Approve reply
+                  </button>
 
-              <button
-                style={styles.feedbackButton}
-                onClick={submitFeedback}
-              >
-                Submit feedback →
-              </button>
+                  <button
+                    onClick={askPerson}
+                    style={styles.secondaryButton}
+                  >
+                    Ask a person
+                  </button>
+
+                  <button
+                    onClick={saveToOutbox}
+                    disabled={analysis.status === "needs_person"}
+                    style={{
+                      ...styles.secondaryButton,
+                      opacity:
+                        analysis.status === "needs_person" ? 0.4 : 1,
+                    }}
+                  >
+                    Save to outbox
+                  </button>
+                </div>
+              )}
+
+              {analysis.humanReviewRequested && (
+                <div style={styles.warningBox}>
+                  ✓ Human review requested. No reply was automatically sent.
+                </div>
+              )}
+            </>
+          ) : (
+            <div style={styles.warningBox}>
+              <strong>Not sure — ask a person</strong>
+              <p>
+                The AI could not safely create a reply for this message.
+              </p>
             </div>
           )}
         </section>
-      </main>
+      )}
+
+      {/* OUTBOX */}
+      <section style={styles.card}>
+        <div style={styles.sectionHeader}>
+          <div>
+            <h2 style={styles.heading}>3. Outbox</h2>
+            <p style={styles.muted}>
+              Approved replies stay here even after refreshing the page.
+            </p>
+          </div>
+
+          <span style={styles.countBadge}>
+            {outbox.length}
+          </span>
+        </div>
+
+        {outbox.length === 0 ? (
+          <p style={styles.muted}>
+            No approved replies yet.
+          </p>
+        ) : (
+          <div>
+            {outbox.map((item) => (
+              <div key={item.id} style={styles.outboxItem}>
+                <div>
+                  <strong>{item.intent}</strong>
+
+                  <p style={styles.smallText}>
+                    {item.date || "No date"} ·{" "}
+                    {item.groupSize
+                      ? `${item.groupSize} people`
+                      : "Group size unknown"}
+                  </p>
+
+                  <p style={styles.bodyText}>
+                    {item.reply}
+                  </p>
+
+                  <span style={styles.successBadge}>
+                    {item.status}
+                  </span>
+                </div>
+
+                <button
+                  onClick={() => removeFromOutbox(item.id)}
+                  style={styles.removeButton}
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* REVIEWS */}
+      <section style={styles.card}>
+        <div>
+          <h2 style={styles.heading}>4. Visitor feedback</h2>
+          <p style={styles.muted}>
+            Turn several reviews into useful insights for Noor.
+          </p>
+        </div>
+
+        <textarea
+          value={reviews}
+          onChange={(e) => setReviews(e.target.value)}
+          style={styles.textarea}
+          rows={5}
+        />
+
+        <div style={styles.actionRow}>
+          <button
+            onClick={analyzeReviews}
+            disabled={reviewLoading}
+            style={styles.primaryButton}
+          >
+            {reviewLoading ? "Analyzing..." : "Analyze feedback"}
+          </button>
+
+          <button
+            onClick={() =>
+              setReviews(
+                "The coffee tasting was amazing but it was hard to find the farm.\nNoor was kind and the tour felt authentic."
+              )
+            }
+            style={styles.secondaryButton}
+          >
+            Load sample feedback
+          </button>
+        </div>
+
+        {reviewAnalysis && (
+          <div style={{ marginTop: "1.5rem" }}>
+            <div style={styles.grid}>
+              <InsightCard
+                title="What visitors loved"
+                items={reviewAnalysis.topThemes}
+              />
+
+              <InsightCard
+                title="Visitor pain points"
+                items={reviewAnalysis.visitorPainPoints}
+              />
+            </div>
+
+            <div style={styles.subCard}>
+              <h3 style={styles.smallHeading}>
+                Recommendation
+              </h3>
+
+              <p style={styles.bodyText}>
+                {reviewAnalysis.recommendation ||
+                  "No recommendation available."}
+              </p>
+            </div>
+
+            {reviewAnalysis.evidenceKeywords && (
+              <div style={styles.subCard}>
+                <h3 style={styles.smallHeading}>
+                  Evidence keywords
+                </h3>
+
+                <p style={styles.bodyText}>
+                  {Array.isArray(reviewAnalysis.evidenceKeywords)
+                    ? reviewAnalysis.evidenceKeywords.join(", ")
+                    : reviewAnalysis.evidenceKeywords}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* CHALLENGE EXPLANATION */}
+      <section style={styles.infoGrid}>
+        <InfoPanel
+          title="Why AI?"
+          text="The system identifies visitor intent and extracts useful patterns from feedback instead of requiring Noor to manually analyze every message."
+        />
+
+        <InfoPanel
+          title="Guardrails"
+          text="The AI does not automatically act on behalf of Noor. Uncertain requests are flagged for human review."
+        />
+
+        <InfoPanel
+          title="Data limits"
+          text="The prototype uses a small set of tourism-specific intents and fixed reply templates rather than pretending to understand everything."
+        />
+      </section>
 
       <footer style={styles.footer}>
-        <span>NOOR</span>
-        <span>Making travel more human.</span>
+        Small AI for local tourism · Noor Guest Book
       </footer>
+    </main>
+  );
+}
+
+function InfoCard({ title, value, warning }) {
+  return (
+    <div
+      style={{
+        ...styles.infoCard,
+        borderColor: warning ? "#d97706" : "#e5e7eb",
+      }}
+    >
+      <div style={styles.cardLabel}>{title}</div>
+      <div style={styles.cardValue}>
+        {value}
+        {warning && " ⚠"}
+      </div>
+    </div>
+  );
+}
+
+function InsightCard({ title, items }) {
+  return (
+    <div style={styles.infoCard}>
+      <div style={styles.cardLabel}>{title}</div>
+
+      {Array.isArray(items) && items.length > 0 ? (
+        <ul style={styles.list}>
+          {items.map((item, index) => (
+            <li key={index}>{item}</li>
+          ))}
+        </ul>
+      ) : (
+        <p style={styles.smallText}>No data available.</p>
+      )}
+    </div>
+  );
+}
+
+function InfoPanel({ title, text }) {
+  return (
+    <div style={styles.infoPanel}>
+      <h3 style={styles.smallHeading}>{title}</h3>
+      <p style={styles.smallText}>{text}</p>
     </div>
   );
 }
 
 const styles = {
   page: {
-    minHeight: '100vh',
-    background:
-      'linear-gradient(135deg, #f7f9f7 0%, #eef5f0 50%, #f9f7f2 100%)',
-    color: '#18231c',
+    minHeight: "100vh",
+    background: "#f6f7f5",
+    color: "#17201a",
     fontFamily:
-      'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+      "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
+    paddingBottom: "4rem",
   },
 
   header: {
-    height: '76px',
-    padding: '0 7%',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    background: 'rgba(255,255,255,0.8)',
-    borderBottom: '1px solid rgba(24,35,28,0.08)',
-    backdropFilter: 'blur(12px)',
-  },
-
-  logoArea: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '12px',
+    background: "#ffffff",
+    borderBottom: "1px solid #e5e7eb",
+    padding: "1rem 6%",
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
   },
 
   logo: {
-    width: '38px',
-    height: '38px',
-    borderRadius: '12px',
-    background: '#173d2a',
-    color: 'white',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    fontWeight: '800',
-    fontSize: '18px',
-  },
-
-  logoText: {
-    fontWeight: '800',
-    letterSpacing: '3px',
-    fontSize: '15px',
-  },
-
-  tagline: {
-    fontSize: '10px',
-    color: '#738078',
-    marginTop: '2px',
-  },
-
-  status: {
-    fontSize: '13px',
-    color: '#4c5c51',
-    display: 'flex',
-    alignItems: 'center',
-    gap: '7px',
-  },
-
-  statusDot: {
-    width: '8px',
-    height: '8px',
-    borderRadius: '50%',
-    background: '#48a868',
-  },
-
-  container: {
-    width: 'min(900px, 90%)',
-    margin: '0 auto',
-    padding: '70px 0',
-  },
-
-  hero: {
-    textAlign: 'center',
-    marginBottom: '42px',
-  },
-
-  eyebrow: {
-    fontSize: '11px',
-    fontWeight: '800',
-    letterSpacing: '2px',
-    color: '#4f8062',
-    marginBottom: '15px',
-  },
-
-  title: {
-    fontSize: 'clamp(42px, 7vw, 70px)',
-    lineHeight: '1.02',
-    letterSpacing: '-3px',
-    margin: '0',
-    fontWeight: '850',
-  },
-
-  gradientText: {
-    color: '#2f7650',
+    fontSize: "1.4rem",
+    fontWeight: "800",
+    letterSpacing: "0.15em",
   },
 
   subtitle: {
-    maxWidth: '600px',
-    margin: '22px auto 0',
-    color: '#647168',
-    fontSize: '17px',
-    lineHeight: '1.7',
+    color: "#6b7280",
+    fontSize: "0.8rem",
+    marginTop: "0.15rem",
   },
 
-  languageCard: {
-    background: 'rgba(255,255,255,0.9)',
-    border: '1px solid rgba(24,35,28,0.08)',
-    borderRadius: '20px',
-    padding: '20px 24px',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: '20px',
-    marginBottom: '18px',
-    boxShadow: '0 10px 35px rgba(30,50,38,0.06)',
+  headerBadge: {
+    background: "#ecfdf3",
+    color: "#166534",
+    padding: "0.5rem 0.8rem",
+    borderRadius: "999px",
+    fontSize: "0.8rem",
+    fontWeight: "600",
   },
 
-  smallLabel: {
-    fontSize: '10px',
-    fontWeight: '800',
-    letterSpacing: '1.5px',
-    color: '#64806d',
-    marginBottom: '5px',
+  hero: {
+    maxWidth: "1050px",
+    margin: "0 auto",
+    padding: "3rem 1.5rem 1.5rem",
   },
 
-  languageDescription: {
-    fontSize: '13px',
-    color: '#69756d',
-  },
-
-  select: {
-    border: '1px solid #dce5df',
-    borderRadius: '12px',
-    padding: '12px 15px',
-    background: 'white',
-    fontSize: '14px',
-    color: '#26372d',
-    cursor: 'pointer',
-  },
-
-  chatCard: {
-    background: 'white',
-    borderRadius: '25px',
-    border: '1px solid rgba(24,35,28,0.08)',
-    boxShadow: '0 20px 60px rgba(30,50,38,0.09)',
-    overflow: 'hidden',
-  },
-
-  chatHeader: {
-    padding: '20px 24px',
-    display: 'flex',
-    alignItems: 'center',
-    gap: '13px',
-    borderBottom: '1px solid #edf1ee',
-  },
-
-  hostAvatar: {
-    width: '42px',
-    height: '42px',
-    borderRadius: '14px',
-    background: '#173d2a',
-    color: 'white',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    fontWeight: '800',
-  },
-
-  hostName: {
-    fontWeight: '750',
-    fontSize: '15px',
-  },
-
-  online: {
-    fontSize: '11px',
-    color: '#758178',
-    display: 'flex',
-    alignItems: 'center',
-    gap: '5px',
-    marginTop: '3px',
-  },
-
-  onlineDot: {
-    width: '6px',
-    height: '6px',
-    borderRadius: '50%',
-    background: '#49a96a',
-  },
-
-  chatBody: {
-    minHeight: '350px',
-    padding: '25px',
-    background: '#fbfcfb',
-  },
-
-  aiMessage: {
-    display: 'flex',
-    alignItems: 'flex-start',
-    gap: '10px',
-    marginBottom: '18px',
-  },
-
-  aiAvatar: {
-    minWidth: '30px',
-    height: '30px',
-    borderRadius: '10px',
-    background: '#dcebe1',
-    color: '#28573c',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    fontSize: '11px',
-    fontWeight: '800',
-  },
-
-  bubble: {
-    background: '#edf4ef',
-    padding: '13px 16px',
-    borderRadius: '5px 16px 16px 16px',
-    maxWidth: '75%',
-    fontSize: '14px',
-    lineHeight: '1.55',
-  },
-
-  userMessage: {
-    display: 'flex',
-    justifyContent: 'flex-end',
-    marginBottom: '18px',
-  },
-
-  userBubble: {
-    background: '#173d2a',
-    color: 'white',
-    padding: '13px 16px',
-    borderRadius: '16px 5px 16px 16px',
-    maxWidth: '75%',
-    fontSize: '14px',
-    lineHeight: '1.55',
-  },
-
-  exampleBox: {
-    padding: '18px',
-    border: '1px dashed #cddbd1',
-    borderRadius: '16px',
-    marginTop: '30px',
-  },
-
-  exampleTitle: {
-    fontSize: '11px',
-    fontWeight: '800',
-    color: '#708078',
-    marginBottom: '10px',
-    textTransform: 'uppercase',
-    letterSpacing: '1px',
-  },
-
-  exampleButton: {
-    border: '1px solid #dce6df',
-    background: 'white',
-    padding: '9px 12px',
-    borderRadius: '10px',
-    marginRight: '8px',
-    marginBottom: '8px',
-    cursor: 'pointer',
-    fontSize: '12px',
-    color: '#415248',
-  },
-
-  inputArea: {
-    display: 'flex',
-    gap: '10px',
-    padding: '18px',
-    borderTop: '1px solid #edf1ee',
-  },
-
-  input: {
-    flex: 1,
-    border: '1px solid #dce4de',
-    borderRadius: '13px',
-    padding: '14px',
-    fontSize: '14px',
-    outline: 'none',
-  },
-
-  sendButton: {
-    border: 'none',
-    background: '#173d2a',
-    color: 'white',
-    padding: '0 20px',
-    borderRadius: '13px',
-    fontWeight: '700',
-    cursor: 'pointer',
-  },
-
-  aiNotice: {
-    textAlign: 'center',
-    padding: '0 0 16px',
-    color: '#89938c',
-    fontSize: '10px',
-  },
-
-  analysisCard: {
-    marginTop: '12px',
-    padding: '12px',
-    borderRadius: '10px',
-    background: 'rgba(255,255,255,0.65)',
-    border: '1px solid rgba(23,61,42,0.14)',
-    color: '#26372d',
-  },
-
-  analysisLine: {
-    fontSize: '12px',
-    lineHeight: '1.5',
-    marginBottom: '6px',
-  },
-
-  warningText: {
-    fontSize: '12px',
-    lineHeight: '1.5',
-    marginBottom: '6px',
-    color: '#8a5a00',
-    fontWeight: '700',
-  },
-
-  errorText: {
-    color: '#9f1d1d',
-    fontSize: '12px',
-    padding: '0 20px 12px',
-    textAlign: 'center',
-  },
-
-  feedbackSection: {
-    marginTop: '35px',
-    background: '#173d2a',
-    color: 'white',
-    borderRadius: '25px',
-    padding: '32px',
-    boxShadow: '0 20px 50px rgba(23,61,42,0.15)',
-  },
-
-  feedbackPrompt: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: '30px',
-  },
-
-  feedbackTitle: {
-    fontSize: '25px',
-    margin: '5px 0 8px',
-  },
-
-  feedbackText: {
-    color: '#c4d3ca',
-    fontSize: '13px',
-    lineHeight: '1.6',
-    maxWidth: '540px',
+  title: {
+    fontSize: "2.4rem",
     margin: 0,
   },
 
-  feedbackButton: {
-    background: 'white',
-    color: '#173d2a',
-    border: 'none',
-    borderRadius: '12px',
-    padding: '13px 18px',
-    fontWeight: '750',
-    cursor: 'pointer',
-    whiteSpace: 'nowrap',
+  description: {
+    color: "#6b7280",
+    maxWidth: "650px",
+    lineHeight: 1.6,
   },
 
-  stars: {
-    display: 'flex',
-    gap: '5px',
-    margin: '20px 0',
+  card: {
+    maxWidth: "1050px",
+    margin: "1rem auto",
+    background: "#ffffff",
+    border: "1px solid #e5e7eb",
+    borderRadius: "18px",
+    padding: "1.5rem",
+    boxSizing: "border-box",
   },
 
-  starButton: {
-    border: 'none',
-    background: 'transparent',
-    color: '#f5c451',
-    fontSize: '32px',
-    cursor: 'pointer',
-    padding: '0',
+  sectionHeader: {
+    display: "flex",
+    justifyContent: "space-between",
+    gap: "1rem",
+    alignItems: "flex-start",
+    marginBottom: "1rem",
+  },
+
+  heading: {
+    margin: 0,
+    fontSize: "1.25rem",
+  },
+
+  muted: {
+    color: "#6b7280",
+    marginTop: "0.35rem",
+    lineHeight: 1.5,
   },
 
   textarea: {
-    width: '100%',
-    minHeight: '110px',
-    boxSizing: 'border-box',
-    resize: 'vertical',
-    borderRadius: '13px',
-    border: 'none',
-    padding: '14px',
-    fontFamily: 'inherit',
-    fontSize: '13px',
-    marginBottom: '15px',
-    outline: 'none',
+    width: "100%",
+    boxSizing: "border-box",
+    border: "1px solid #d1d5db",
+    borderRadius: "12px",
+    padding: "0.9rem",
+    fontSize: "1rem",
+    fontFamily: "inherit",
+    resize: "vertical",
   },
 
-  thankYou: {
-    textAlign: 'center',
-    padding: '15px',
+  demoRow: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "0.5rem",
+    margin: "0.8rem 0",
   },
 
-  feedbackInsight: {
-    margin: '20px auto 0',
-    maxWidth: '620px',
-    padding: '16px',
-    borderRadius: '14px',
-    background: 'rgba(255,255,255,0.1)',
-    lineHeight: '1.6',
-    textAlign: 'left',
+  demoButton: {
+    border: "1px solid #d1d5db",
+    background: "#ffffff",
+    borderRadius: "999px",
+    padding: "0.45rem 0.7rem",
+    cursor: "pointer",
   },
 
-  checkCircle: {
-    width: '50px',
-    height: '50px',
-    borderRadius: '50%',
-    background: '#5b9872',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    margin: '0 auto 15px',
-    fontSize: '22px',
-    fontWeight: '800',
+  primaryButton: {
+    background: "#17201a",
+    color: "#ffffff",
+    border: "none",
+    borderRadius: "10px",
+    padding: "0.75rem 1rem",
+    fontWeight: "700",
+    cursor: "pointer",
+  },
+
+  secondaryButton: {
+    background: "#ffffff",
+    color: "#17201a",
+    border: "1px solid #d1d5db",
+    borderRadius: "10px",
+    padding: "0.75rem 1rem",
+    fontWeight: "600",
+    cursor: "pointer",
+  },
+
+  actionRow: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "0.7rem",
+    marginTop: "1rem",
+  },
+
+  grid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+    gap: "0.8rem",
+    marginTop: "1rem",
+  },
+
+  infoCard: {
+    border: "1px solid #e5e7eb",
+    borderRadius: "12px",
+    padding: "1rem",
+    background: "#fafafa",
+  },
+
+  cardLabel: {
+    color: "#6b7280",
+    fontSize: "0.8rem",
+    textTransform: "uppercase",
+    letterSpacing: "0.05em",
+    marginBottom: "0.35rem",
+  },
+
+  cardValue: {
+    fontSize: "1.15rem",
+    fontWeight: "700",
+  },
+
+  subCard: {
+    background: "#f9fafb",
+    borderRadius: "12px",
+    padding: "1rem",
+    marginTop: "1rem",
+  },
+
+  smallHeading: {
+    margin: "0 0 0.4rem",
+    fontSize: "0.95rem",
+  },
+
+  bodyText: {
+    margin: 0,
+    lineHeight: 1.6,
+  },
+
+  smallText: {
+    color: "#6b7280",
+    lineHeight: 1.5,
+  },
+
+  warningBox: {
+    background: "#fff7ed",
+    border: "1px solid #fed7aa",
+    borderRadius: "12px",
+    padding: "1rem",
+    marginTop: "1rem",
+  },
+
+  successBox: {
+    background: "#ecfdf3",
+    border: "1px solid #bbf7d0",
+    color: "#166534",
+    borderRadius: "12px",
+    padding: "1rem",
+    marginTop: "1rem",
+    fontWeight: "600",
+  },
+
+  error: {
+    maxWidth: "1050px",
+    margin: "1rem auto",
+    background: "#fef2f2",
+    border: "1px solid #fecaca",
+    color: "#991b1b",
+    borderRadius: "12px",
+    padding: "1rem",
+  },
+
+  warningBadge: {
+    background: "#fff7ed",
+    color: "#9a3412",
+    borderRadius: "999px",
+    padding: "0.45rem 0.7rem",
+    fontSize: "0.8rem",
+    fontWeight: "700",
+  },
+
+  successBadge: {
+    display: "inline-block",
+    background: "#ecfdf3",
+    color: "#166534",
+    borderRadius: "999px",
+    padding: "0.4rem 0.65rem",
+    fontSize: "0.75rem",
+    fontWeight: "700",
+  },
+
+  countBadge: {
+    background: "#17201a",
+    color: "#ffffff",
+    borderRadius: "999px",
+    minWidth: "28px",
+    height: "28px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontWeight: "700",
+  },
+
+  outboxItem: {
+    display: "flex",
+    justifyContent: "space-between",
+    gap: "1rem",
+    padding: "1rem 0",
+    borderBottom: "1px solid #e5e7eb",
+  },
+
+  removeButton: {
+    alignSelf: "flex-start",
+    border: "none",
+    background: "transparent",
+    color: "#991b1b",
+    cursor: "pointer",
+  },
+
+  list: {
+    margin: "0.5rem 0 0",
+    paddingLeft: "1.2rem",
+    lineHeight: 1.7,
+  },
+
+  infoGrid: {
+    maxWidth: "1050px",
+    margin: "1rem auto",
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+    gap: "1rem",
+    padding: "0 1.5rem",
+    boxSizing: "border-box",
+  },
+
+  infoPanel: {
+    background: "#ffffff",
+    border: "1px solid #e5e7eb",
+    borderRadius: "14px",
+    padding: "1.2rem",
   },
 
   footer: {
-    width: 'min(900px, 90%)',
-    margin: '0 auto',
-    padding: '0 0 35px',
-    display: 'flex',
-    justifyContent: 'space-between',
-    color: '#849087',
-    fontSize: '11px',
+    textAlign: "center",
+    color: "#9ca3af",
+    padding: "2rem",
+    fontSize: "0.8rem",
   },
 };
