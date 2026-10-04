@@ -11,16 +11,26 @@ const demoMessages = [
   "purple bicycle window ocean",
 ];
 
+// Safely handles backend slots whether they are:
+// "tomorrow"
+// OR
+// { value: "tomorrow" }
 function getSlotValue(slot) {
   if (slot == null) return null;
-  if (typeof slot === "object") return slot.value ?? null;
+
+  if (typeof slot === "object") {
+    return slot.value ?? null;
+  }
+
   return slot;
 }
 
 function getGroupSize(slot) {
   const value = getSlotValue(slot);
 
-  if (value == null || value === "") return null;
+  if (value == null || value === "") {
+    return null;
+  }
 
   return value;
 }
@@ -46,6 +56,8 @@ export default function App() {
   const [reviewAnalysis, setReviewAnalysis] = useState(null);
   const [reviewLoading, setReviewLoading] = useState(false);
 
+  const [humanReviewRequested, setHumanReviewRequested] = useState(false);
+
   useEffect(() => {
     localStorage.setItem("noor-outbox", JSON.stringify(outbox));
   }, [outbox]);
@@ -56,6 +68,7 @@ export default function App() {
     setLoading(true);
     setError("");
     setAnalysis(null);
+    setHumanReviewRequested(false);
 
     try {
       const response = await fetch(`${API_BASE}/api/analyze`, {
@@ -73,6 +86,7 @@ export default function App() {
       }
 
       const data = await response.json();
+
       setAnalysis(data);
     } catch (err) {
       setError(err.message || "Something went wrong.");
@@ -82,10 +96,16 @@ export default function App() {
   }
 
   function askPerson() {
-    setAnalysis((current) => ({
-      ...current,
-      humanReviewRequested: true,
-    }));
+    setHumanReviewRequested(true);
+
+    setAnalysis((current) => {
+      if (!current) return current;
+
+      return {
+        ...current,
+        humanReviewRequested: true,
+      };
+    });
   }
 
   function saveToOutbox() {
@@ -94,11 +114,17 @@ export default function App() {
     const item = {
       id: Date.now(),
       originalMessage: message,
-      intent: analysis.intent,
-      date: analysis.slots?.date || null,
-      groupSize: analysis.slots?.groupSize || null,
-      reply: analysis.draft.touristText,
-      noorText: analysis.draft.noorText,
+
+      intent: analysis.intent || "Unknown",
+
+      date: getSlotValue(analysis.slots?.date),
+
+      groupSize: getGroupSize(analysis.slots?.groupSize),
+
+      reply: analysis.draft.touristText || "",
+
+      noorText: analysis.draft.noorText || "",
+
       status: "Queued",
     };
 
@@ -110,14 +136,20 @@ export default function App() {
 
     saveToOutbox();
 
-    setAnalysis((current) => ({
-      ...current,
-      approved: true,
-    }));
+    setAnalysis((current) => {
+      if (!current) return current;
+
+      return {
+        ...current,
+        approved: true,
+      };
+    });
   }
 
   function removeFromOutbox(id) {
-    setOutbox((current) => current.filter((item) => item.id !== id));
+    setOutbox((current) =>
+      current.filter((item) => item.id !== id)
+    );
   }
 
   async function analyzeReviews() {
@@ -129,6 +161,7 @@ export default function App() {
     if (!reviewList.length) return;
 
     setReviewLoading(true);
+    setError("");
 
     try {
       const response = await fetch(`${API_BASE}/api/reviews/analyze`, {
@@ -146,6 +179,7 @@ export default function App() {
       }
 
       const data = await response.json();
+
       setReviewAnalysis(data);
     } catch (err) {
       setError(err.message || "Could not analyze reviews.");
@@ -154,12 +188,23 @@ export default function App() {
     }
   }
 
+  const dateValue = getSlotValue(analysis?.slots?.date);
+  const groupSizeValue = getGroupSize(
+    analysis?.slots?.groupSize
+  );
+
+  const needsPerson = analysis?.status === "needs_person";
+
   return (
     <main style={styles.page}>
+      {/* HEADER */}
       <header style={styles.header}>
         <div>
           <div style={styles.logo}>NOOR</div>
-          <div style={styles.subtitle}>Small AI Guest Book</div>
+
+          <div style={styles.subtitle}>
+            Small AI Guest Book
+          </div>
         </div>
 
         <div style={styles.headerBadge}>
@@ -167,11 +212,15 @@ export default function App() {
         </div>
       </header>
 
+      {/* HERO */}
       <section style={styles.hero}>
-        <h1 style={styles.title}>Guest Book Inbox</h1>
+        <h1 style={styles.title}>
+          Guest Book Inbox
+        </h1>
+
         <p style={styles.description}>
-          Help Noor understand visitor messages, approve safe replies,
-          and learn from guest feedback.
+          Help Noor understand visitor messages, approve safe
+          replies, and learn from guest feedback.
         </p>
       </section>
 
@@ -179,7 +228,10 @@ export default function App() {
       <section style={styles.card}>
         <div style={styles.sectionHeader}>
           <div>
-            <h2 style={styles.heading}>1. Visitor message</h2>
+            <h2 style={styles.heading}>
+              1. Visitor message
+            </h2>
+
             <p style={styles.muted}>
               Enter a tourist message to analyze.
             </p>
@@ -198,7 +250,11 @@ export default function App() {
           {demoMessages.map((demo, index) => (
             <button
               key={index}
-              onClick={() => setMessage(demo)}
+              onClick={() => {
+                setMessage(demo);
+                setAnalysis(null);
+                setError("");
+              }}
               style={styles.demoButton}
             >
               Example {index + 1}
@@ -211,13 +267,17 @@ export default function App() {
           disabled={loading || !message.trim()}
           style={{
             ...styles.primaryButton,
-            opacity: loading || !message.trim() ? 0.5 : 1,
+            opacity:
+              loading || !message.trim() ? 0.5 : 1,
           }}
         >
-          {loading ? "Analyzing..." : "Analyze message"}
+          {loading
+            ? "Analyzing..."
+            : "Analyze message"}
         </button>
       </section>
 
+      {/* ERROR */}
       {error && (
         <div style={styles.error}>
           {error}
@@ -229,101 +289,140 @@ export default function App() {
         <section style={styles.card}>
           <div style={styles.sectionHeader}>
             <div>
-              <h2 style={styles.heading}>2. AI analysis</h2>
+              <h2 style={styles.heading}>
+                2. AI analysis
+              </h2>
+
               <p style={styles.muted}>
-                The AI helps Noor understand the request. Noor stays in control.
+                The AI helps Noor understand the request.
+                Noor stays in control.
               </p>
             </div>
 
             <span
               style={
-                analysis.status === "needs_person"
+                needsPerson
                   ? styles.warningBadge
                   : styles.successBadge
               }
             >
-              {analysis.status === "needs_person"
+              {needsPerson
                 ? "Needs person"
                 : "Ready for review"}
             </span>
           </div>
 
+          {/* BASIC INFORMATION */}
           <div style={styles.grid}>
             <InfoCard
               title="Intent"
-              value={analysis.intent || "Unknown"}
+              value={
+                analysis.intent || "Unknown"
+              }
             />
 
             <InfoCard
               title="Group size"
               value={
-                analysis.slots?.groupSize
-                  ? `${analysis.slots.groupSize} people`
+                groupSizeValue
+                  ? `${groupSizeValue} people`
                   : "Not provided"
               }
             />
 
             <InfoCard
               title="Date"
-              value={analysis.slots?.date || "Not provided"}
-              warning={analysis.uncertainFields?.includes("date")}
+              value={
+                dateValue || "Not provided"
+              }
+              warning={analysis.uncertainFields?.includes(
+                "date"
+              )}
             />
           </div>
 
+          {/* OPERATOR SUMMARY */}
           <div style={styles.subCard}>
-            <h3 style={styles.smallHeading}>Operator summary</h3>
+            <h3 style={styles.smallHeading}>
+              Operator summary
+            </h3>
+
             <p style={styles.bodyText}>
-              {analysis.summaryForNoor || "No summary available."}
+              {analysis.summaryForNoor ||
+                "No summary available."}
             </p>
           </div>
 
-          {analysis.uncertainFields?.length > 0 && (
-            <div style={styles.warningBox}>
-              <strong>⚠ Needs confirmation</strong>
-              <p>
-                {analysis.uncertainFields.join(", ")}
-              </p>
-              <p style={styles.smallText}>
-                Noor should confirm these details before approving the reply.
-              </p>
-            </div>
-          )}
+          {/* UNCERTAIN FIELDS */}
+          {Array.isArray(
+            analysis.uncertainFields
+          ) &&
+            analysis.uncertainFields.length > 0 && (
+              <div style={styles.warningBox}>
+                <strong>
+                  ⚠ Needs confirmation
+                </strong>
 
+                <p>
+                  {analysis.uncertainFields.join(
+                    ", "
+                  )}
+                </p>
+
+                <p style={styles.smallText}>
+                  Noor should confirm these details
+                  before approving the reply.
+                </p>
+              </div>
+            )}
+
+          {/* DRAFT EXISTS */}
           {analysis.draft ? (
             <>
+              {/* TOURIST REPLY */}
               <div style={styles.subCard}>
                 <h3 style={styles.smallHeading}>
                   Suggested reply to visitor
                 </h3>
 
                 <p style={styles.bodyText}>
-                  {analysis.draft.touristText}
+                  {analysis.draft.touristText ||
+                    "No reply available."}
                 </p>
               </div>
 
-              <div style={styles.subCard}>
+              {/* LOCAL LANGUAGE */}
+              <div style={styles.languageCard}>
+                <div style={styles.languageLabel}>
+                  LOCAL-LANGUAGE MEANING
+                </div>
+
                 <h3 style={styles.smallHeading}>
-                  Local-language meaning for Noor
+                  What Noor sees
                 </h3>
 
                 <p style={styles.bodyText}>
-                  {analysis.draft.noorText}
+                  {analysis.draft.noorText ||
+                    "No local-language meaning available."}
                 </p>
               </div>
 
+              {/* APPROVAL */}
               {analysis.approved ? (
                 <div style={styles.successBox}>
-                  ✓ Reply approved and saved to outbox.
+                  ✓ Reply approved and saved to
+                  outbox.
                 </div>
               ) : (
                 <div style={styles.actionRow}>
                   <button
                     onClick={approveReply}
-                    disabled={analysis.status === "needs_person"}
+                    disabled={needsPerson}
                     style={{
                       ...styles.primaryButton,
-                      opacity:
-                        analysis.status === "needs_person" ? 0.4 : 1,
+                      opacity: needsPerson
+                        ? 0.4
+                        : 1,
                     }}
                   >
                     Approve reply
@@ -338,11 +437,12 @@ export default function App() {
 
                   <button
                     onClick={saveToOutbox}
-                    disabled={analysis.status === "needs_person"}
+                    disabled={needsPerson}
                     style={{
                       ...styles.secondaryButton,
-                      opacity:
-                        analysis.status === "needs_person" ? 0.4 : 1,
+                      opacity: needsPerson
+                        ? 0.4
+                        : 1,
                     }}
                   >
                     Save to outbox
@@ -350,18 +450,45 @@ export default function App() {
                 </div>
               )}
 
-              {analysis.humanReviewRequested && (
+              {(analysis.humanReviewRequested ||
+                humanReviewRequested) && (
                 <div style={styles.warningBox}>
-                  ✓ Human review requested. No reply was automatically sent.
+                  ✓ Human review requested. No reply
+                  was automatically sent.
                 </div>
               )}
             </>
           ) : (
+            /* NO DRAFT / NEEDS PERSON */
             <div style={styles.warningBox}>
-              <strong>Not sure — ask a person</strong>
+              <strong>
+                Not sure — ask a person
+              </strong>
+
               <p>
-                The AI could not safely create a reply for this message.
+                The AI could not safely create a
+                reply for this message.
               </p>
+
+              <button
+                onClick={askPerson}
+                style={styles.secondaryButton}
+              >
+                Ask a person
+              </button>
+
+              {(analysis.humanReviewRequested ||
+                humanReviewRequested) && (
+                <p
+                  style={{
+                    marginBottom: 0,
+                    marginTop: "0.8rem",
+                  }}
+                >
+                  ✓ Human review requested. No reply
+                  was automatically sent.
+                </p>
+              )}
             </div>
           )}
         </section>
@@ -371,9 +498,13 @@ export default function App() {
       <section style={styles.card}>
         <div style={styles.sectionHeader}>
           <div>
-            <h2 style={styles.heading}>3. Outbox</h2>
+            <h2 style={styles.heading}>
+              3. Outbox
+            </h2>
+
             <p style={styles.muted}>
-              Approved replies stay here even after refreshing the page.
+              Approved replies stay here even after
+              refreshing the page.
             </p>
           </div>
 
@@ -389,9 +520,14 @@ export default function App() {
         ) : (
           <div>
             {outbox.map((item) => (
-              <div key={item.id} style={styles.outboxItem}>
+              <div
+                key={item.id}
+                style={styles.outboxItem}
+              >
                 <div>
-                  <strong>{item.intent}</strong>
+                  <strong>
+                    {item.intent}
+                  </strong>
 
                   <p style={styles.smallText}>
                     {item.date || "No date"} ·{" "}
@@ -410,7 +546,9 @@ export default function App() {
                 </div>
 
                 <button
-                  onClick={() => removeFromOutbox(item.id)}
+                  onClick={() =>
+                    removeFromOutbox(item.id)
+                  }
                   style={styles.removeButton}
                 >
                   Remove
@@ -424,15 +562,21 @@ export default function App() {
       {/* REVIEWS */}
       <section style={styles.card}>
         <div>
-          <h2 style={styles.heading}>4. Visitor feedback</h2>
+          <h2 style={styles.heading}>
+            4. Visitor feedback
+          </h2>
+
           <p style={styles.muted}>
-            Turn several reviews into useful insights for Noor.
+            Turn several reviews into useful
+            insights for Noor.
           </p>
         </div>
 
         <textarea
           value={reviews}
-          onChange={(e) => setReviews(e.target.value)}
+          onChange={(e) =>
+            setReviews(e.target.value)
+          }
           style={styles.textarea}
           rows={5}
         />
@@ -443,7 +587,9 @@ export default function App() {
             disabled={reviewLoading}
             style={styles.primaryButton}
           >
-            {reviewLoading ? "Analyzing..." : "Analyze feedback"}
+            {reviewLoading
+              ? "Analyzing..."
+              : "Analyze feedback"}
           </button>
 
           <button
@@ -463,12 +609,16 @@ export default function App() {
             <div style={styles.grid}>
               <InsightCard
                 title="What visitors loved"
-                items={reviewAnalysis.topThemes}
+                items={
+                  reviewAnalysis.topThemes
+                }
               />
 
               <InsightCard
                 title="Visitor pain points"
-                items={reviewAnalysis.visitorPainPoints}
+                items={
+                  reviewAnalysis.visitorPainPoints
+                }
               />
             </div>
 
@@ -490,8 +640,12 @@ export default function App() {
                 </h3>
 
                 <p style={styles.bodyText}>
-                  {Array.isArray(reviewAnalysis.evidenceKeywords)
-                    ? reviewAnalysis.evidenceKeywords.join(", ")
+                  {Array.isArray(
+                    reviewAnalysis.evidenceKeywords
+                  )
+                    ? reviewAnalysis.evidenceKeywords.join(
+                        ", "
+                      )
                     : reviewAnalysis.evidenceKeywords}
                 </p>
               </div>
@@ -525,49 +679,84 @@ export default function App() {
   );
 }
 
-function InfoCard({ title, value, warning }) {
+/* =========================
+   REUSABLE COMPONENTS
+========================= */
+
+function InfoCard({
+  title,
+  value,
+  warning,
+}) {
   return (
     <div
       style={{
         ...styles.infoCard,
-        borderColor: warning ? "#d97706" : "#e5e7eb",
+        borderColor: warning
+          ? "#d97706"
+          : "#e5e7eb",
       }}
     >
-      <div style={styles.cardLabel}>{title}</div>
+      <div style={styles.cardLabel}>
+        {title}
+      </div>
+
       <div style={styles.cardValue}>
-        {value}
+        {String(value)}
         {warning && " ⚠"}
       </div>
     </div>
   );
 }
 
-function InsightCard({ title, items }) {
+function InsightCard({
+  title,
+  items,
+}) {
   return (
     <div style={styles.infoCard}>
-      <div style={styles.cardLabel}>{title}</div>
+      <div style={styles.cardLabel}>
+        {title}
+      </div>
 
-      {Array.isArray(items) && items.length > 0 ? (
+      {Array.isArray(items) &&
+      items.length > 0 ? (
         <ul style={styles.list}>
           {items.map((item, index) => (
-            <li key={index}>{item}</li>
+            <li key={index}>
+              {String(item)}
+            </li>
           ))}
         </ul>
       ) : (
-        <p style={styles.smallText}>No data available.</p>
+        <p style={styles.smallText}>
+          No data available.
+        </p>
       )}
     </div>
   );
 }
 
-function InfoPanel({ title, text }) {
+function InfoPanel({
+  title,
+  text,
+}) {
   return (
     <div style={styles.infoPanel}>
-      <h3 style={styles.smallHeading}>{title}</h3>
-      <p style={styles.smallText}>{text}</p>
+      <h3 style={styles.smallHeading}>
+        {title}
+      </h3>
+
+      <p style={styles.smallText}>
+        {text}
+      </p>
     </div>
   );
 }
+
+/* =========================
+   STYLES
+========================= */
 
 const styles = {
   page: {
@@ -581,10 +770,12 @@ const styles = {
 
   header: {
     background: "#ffffff",
-    borderBottom: "1px solid #e5e7eb",
+    borderBottom:
+      "1px solid #e5e7eb",
     padding: "1rem 6%",
     display: "flex",
-    justifyContent: "space-between",
+    justifyContent:
+      "space-between",
     alignItems: "center",
   },
 
@@ -612,7 +803,8 @@ const styles = {
   hero: {
     maxWidth: "1050px",
     margin: "0 auto",
-    padding: "3rem 1.5rem 1.5rem",
+    padding:
+      "3rem 1.5rem 1.5rem",
   },
 
   title: {
@@ -630,7 +822,8 @@ const styles = {
     maxWidth: "1050px",
     margin: "1rem auto",
     background: "#ffffff",
-    border: "1px solid #e5e7eb",
+    border:
+      "1px solid #e5e7eb",
     borderRadius: "18px",
     padding: "1.5rem",
     boxSizing: "border-box",
@@ -638,9 +831,11 @@ const styles = {
 
   sectionHeader: {
     display: "flex",
-    justifyContent: "space-between",
+    justifyContent:
+      "space-between",
     gap: "1rem",
-    alignItems: "flex-start",
+    alignItems:
+      "flex-start",
     marginBottom: "1rem",
   },
 
@@ -658,7 +853,8 @@ const styles = {
   textarea: {
     width: "100%",
     boxSizing: "border-box",
-    border: "1px solid #d1d5db",
+    border:
+      "1px solid #d1d5db",
     borderRadius: "12px",
     padding: "0.9rem",
     fontSize: "1rem",
@@ -674,10 +870,12 @@ const styles = {
   },
 
   demoButton: {
-    border: "1px solid #d1d5db",
+    border:
+      "1px solid #d1d5db",
     background: "#ffffff",
     borderRadius: "999px",
-    padding: "0.45rem 0.7rem",
+    padding:
+      "0.45rem 0.7rem",
     cursor: "pointer",
   },
 
@@ -686,7 +884,8 @@ const styles = {
     color: "#ffffff",
     border: "none",
     borderRadius: "10px",
-    padding: "0.75rem 1rem",
+    padding:
+      "0.75rem 1rem",
     fontWeight: "700",
     cursor: "pointer",
   },
@@ -694,9 +893,11 @@ const styles = {
   secondaryButton: {
     background: "#ffffff",
     color: "#17201a",
-    border: "1px solid #d1d5db",
+    border:
+      "1px solid #d1d5db",
     borderRadius: "10px",
-    padding: "0.75rem 1rem",
+    padding:
+      "0.75rem 1rem",
     fontWeight: "600",
     cursor: "pointer",
   },
@@ -710,13 +911,15 @@ const styles = {
 
   grid: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+    gridTemplateColumns:
+      "repeat(auto-fit, minmax(180px, 1fr))",
     gap: "0.8rem",
     marginTop: "1rem",
   },
 
   infoCard: {
-    border: "1px solid #e5e7eb",
+    border:
+      "1px solid #e5e7eb",
     borderRadius: "12px",
     padding: "1rem",
     background: "#fafafa",
@@ -725,9 +928,11 @@ const styles = {
   cardLabel: {
     color: "#6b7280",
     fontSize: "0.8rem",
-    textTransform: "uppercase",
+    textTransform:
+      "uppercase",
     letterSpacing: "0.05em",
-    marginBottom: "0.35rem",
+    marginBottom:
+      "0.35rem",
   },
 
   cardValue: {
@@ -742,8 +947,26 @@ const styles = {
     marginTop: "1rem",
   },
 
+  languageCard: {
+    background: "#f0fdf4",
+    border:
+      "1px solid #bbf7d0",
+    borderRadius: "12px",
+    padding: "1rem",
+    marginTop: "1rem",
+  },
+
+  languageLabel: {
+    color: "#166534",
+    fontSize: "0.72rem",
+    fontWeight: "800",
+    letterSpacing: "0.08em",
+    marginBottom: "0.5rem",
+  },
+
   smallHeading: {
-    margin: "0 0 0.4rem",
+    margin:
+      "0 0 0.4rem",
     fontSize: "0.95rem",
   },
 
@@ -759,7 +982,8 @@ const styles = {
 
   warningBox: {
     background: "#fff7ed",
-    border: "1px solid #fed7aa",
+    border:
+      "1px solid #fed7aa",
     borderRadius: "12px",
     padding: "1rem",
     marginTop: "1rem",
@@ -767,7 +991,8 @@ const styles = {
 
   successBox: {
     background: "#ecfdf3",
-    border: "1px solid #bbf7d0",
+    border:
+      "1px solid #bbf7d0",
     color: "#166534",
     borderRadius: "12px",
     padding: "1rem",
@@ -779,7 +1004,8 @@ const styles = {
     maxWidth: "1050px",
     margin: "1rem auto",
     background: "#fef2f2",
-    border: "1px solid #fecaca",
+    border:
+      "1px solid #fecaca",
     color: "#991b1b",
     borderRadius: "12px",
     padding: "1rem",
@@ -789,7 +1015,8 @@ const styles = {
     background: "#fff7ed",
     color: "#9a3412",
     borderRadius: "999px",
-    padding: "0.45rem 0.7rem",
+    padding:
+      "0.45rem 0.7rem",
     fontSize: "0.8rem",
     fontWeight: "700",
   },
@@ -799,7 +1026,8 @@ const styles = {
     background: "#ecfdf3",
     color: "#166534",
     borderRadius: "999px",
-    padding: "0.4rem 0.65rem",
+    padding:
+      "0.4rem 0.65rem",
     fontSize: "0.75rem",
     fontWeight: "700",
   },
@@ -812,28 +1040,34 @@ const styles = {
     height: "28px",
     display: "flex",
     alignItems: "center",
-    justifyContent: "center",
+    justifyContent:
+      "center",
     fontWeight: "700",
   },
 
   outboxItem: {
     display: "flex",
-    justifyContent: "space-between",
+    justifyContent:
+      "space-between",
     gap: "1rem",
     padding: "1rem 0",
-    borderBottom: "1px solid #e5e7eb",
+    borderBottom:
+      "1px solid #e5e7eb",
   },
 
   removeButton: {
-    alignSelf: "flex-start",
+    alignSelf:
+      "flex-start",
     border: "none",
-    background: "transparent",
+    background:
+      "transparent",
     color: "#991b1b",
     cursor: "pointer",
   },
 
   list: {
-    margin: "0.5rem 0 0",
+    margin:
+      "0.5rem 0 0",
     paddingLeft: "1.2rem",
     lineHeight: 1.7,
   },
@@ -842,7 +1076,8 @@ const styles = {
     maxWidth: "1050px",
     margin: "1rem auto",
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+    gridTemplateColumns:
+      "repeat(auto-fit, minmax(240px, 1fr))",
     gap: "1rem",
     padding: "0 1.5rem",
     boxSizing: "border-box",
@@ -850,7 +1085,8 @@ const styles = {
 
   infoPanel: {
     background: "#ffffff",
-    border: "1px solid #e5e7eb",
+    border:
+      "1px solid #e5e7eb",
     borderRadius: "14px",
     padding: "1.2rem",
   },
