@@ -84,6 +84,21 @@ class GuestBookApiTests(unittest.TestCase):
         self.assertEqual(body["intent"], "directions")
         self.assertEqual(body["status"], "ok")
 
+    def test_what_to_bring_question_does_not_need_booking_details(self):
+        response = self.client.post(
+            "/api/analyze",
+            json={"text": "Can we wear sandals or should we bring walking shoes?"},
+        )
+
+        body = response.json()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(body["intent"], "what_to_bring")
+        self.assertEqual(body["status"], "ok")
+        self.assertEqual(body["missing"], [])
+        self.assertEqual(body["uncertainFields"], [])
+        self.assertIsNotNone(body["draft"])
+        self.assertIn("walking shoes", body["draft"]["touristText"].lower())
+
     def test_unknown_message_needs_person_without_draft(self):
         response = self.client.post("/api/analyze", json={"text": "purple bicycle window ocean"})
 

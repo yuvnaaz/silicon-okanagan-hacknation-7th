@@ -294,6 +294,12 @@ def detect_language(text: str) -> tuple[str, float]:
             "directions",
             "farm",
             "coffee",
+            "bring",
+            "wear",
+            "shoes",
+            "sandals",
+            "walking",
+            "water",
         ],
     }
     scores = {
@@ -412,6 +418,9 @@ def detect_intent(text: str) -> tuple[Intent, float]:
             "bring",
             "wear",
             "shoes",
+            "sandals",
+            "walking shoes",
+            "comfortable shoes",
             "clothes",
             "water",
             "hat",
@@ -724,7 +733,7 @@ def build_draft(
         (
             item
             for item in templates
-            if item["intent"] == template_intent and item["id"].startswith(f"{intent}-")
+            if item["intent"] == template_intent
         ),
         None,
     )

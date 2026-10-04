@@ -40,7 +40,6 @@ export default function App() {
   const [analysis, setAnalysis] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [audioStatus, setAudioStatus] = useState("");
 
   const [outbox, setOutbox] = useState(() => {
     try {
@@ -74,7 +73,6 @@ export default function App() {
 
     setLoading(true);
     setError("");
-    setAudioStatus("");
     setAnalysis(null);
     setHumanReviewRequested(false);
 
@@ -160,43 +158,6 @@ export default function App() {
     setOutbox((current) =>
       current.filter((item) => item.id !== id)
     );
-  }
-
-  function playLocalAudio() {
-    setAudioStatus("");
-
-    const localText =
-      analysis?.draft?.localText || analysis?.draft?.noorText;
-
-    if (
-      !localText ||
-      typeof window === "undefined" ||
-      !window.speechSynthesis
-    ) {
-      setAudioStatus(
-        "Audio unavailable on this device; local-language text is shown for approval."
-      );
-      return;
-    }
-
-    const voices = window.speechSynthesis.getVoices();
-    const localVoice = voices.find((voice) =>
-      voice.lang.toLowerCase().startsWith("sw")
-    );
-
-    if (!localVoice) {
-      setAudioStatus(
-        "Audio unavailable on this device; local-language text is shown for approval."
-      );
-      return;
-    }
-
-    const utterance = new SpeechSynthesisUtterance(localText);
-    utterance.lang = localVoice.lang;
-    utterance.voice = localVoice;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
-    setAudioStatus("Playing local-language approval audio.");
   }
 
   async function analyzeReviews() {
@@ -437,39 +398,6 @@ export default function App() {
                   {analysis.draft.touristText ||
                     "No reply available."}
                 </p>
-              </div>
-
-              {/* LOCAL LANGUAGE */}
-              <div style={styles.languageCard}>
-                <div style={styles.languageLabel}>
-                  LOCAL-LANGUAGE MEANING
-                </div>
-
-                <h3 style={styles.smallHeading}>
-                  Meaning for operator
-                </h3>
-
-                <p style={styles.bodyText}>
-                  {analysis.draft.localText ||
-                    analysis.draft.noorText ||
-                    "No local-language meaning available."}
-                </p>
-
-                <button
-                  onClick={playLocalAudio}
-                  style={{
-                    ...styles.secondaryButton,
-                    marginTop: "0.8rem",
-                  }}
-                >
-                  Play local-language audio
-                </button>
-
-                {audioStatus && (
-                  <p style={styles.audioStatus}>
-                    {audioStatus}
-                  </p>
-                )}
               </div>
 
               {/* APPROVAL */}
@@ -1016,23 +944,6 @@ const styles = {
     marginTop: "1rem",
   },
 
-  languageCard: {
-    background: "#f0fdf4",
-    border:
-      "1px solid #bbf7d0",
-    borderRadius: "12px",
-    padding: "1rem",
-    marginTop: "1rem",
-  },
-
-  languageLabel: {
-    color: "#166534",
-    fontSize: "0.72rem",
-    fontWeight: "800",
-    letterSpacing: "0.08em",
-    marginBottom: "0.5rem",
-  },
-
   smallHeading: {
     margin:
       "0 0 0.4rem",
@@ -1047,13 +958,6 @@ const styles = {
   smallText: {
     color: "#6b7280",
     lineHeight: 1.5,
-  },
-
-  audioStatus: {
-    color: "#166534",
-    fontSize: "0.85rem",
-    lineHeight: 1.5,
-    marginBottom: 0,
   },
 
   warningBox: {
