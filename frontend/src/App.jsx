@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 const API_BASE = "";
 
 const demoMessages = [
-  "Hi Noor, can we book a coffee farm tour tomorrow for 3 people?",
+  "Hi, can we book a coffee farm tour tomorrow for 3 people?",
   "Hallo, was kostet eine Tour fuer 4 Personen?",
   "Hola, como llegamos a la granja?",
   "Bonjour, etes-vous disponible le 2026-10-04?",
@@ -40,17 +40,24 @@ export default function App() {
   const [analysis, setAnalysis] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [audioStatus, setAudioStatus] = useState("");
 
   const [outbox, setOutbox] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem("noor-outbox") || "[]");
+      const savedOutbox = JSON.parse(
+        localStorage.getItem("guest-book-outbox") ||
+          localStorage.getItem("noor-outbox") ||
+          "[]"
+      );
+
+      return Array.isArray(savedOutbox) ? savedOutbox : [];
     } catch {
       return [];
     }
   });
 
   const [reviews, setReviews] = useState(
-    "The coffee tasting was amazing but it was hard to find the farm.\nNoor was kind and the tour felt authentic."
+    "The coffee tasting was amazing but it was hard to find the farm.\nThe host was kind and the tour felt authentic."
   );
 
   const [reviewAnalysis, setReviewAnalysis] = useState(null);
@@ -59,7 +66,7 @@ export default function App() {
   const [humanReviewRequested, setHumanReviewRequested] = useState(false);
 
   useEffect(() => {
-    localStorage.setItem("noor-outbox", JSON.stringify(outbox));
+    localStorage.setItem("guest-book-outbox", JSON.stringify(outbox));
   }, [outbox]);
 
   async function analyzeMessage() {
@@ -67,6 +74,7 @@ export default function App() {
 
     setLoading(true);
     setError("");
+    setAudioStatus("");
     setAnalysis(null);
     setHumanReviewRequested(false);
 
@@ -108,11 +116,11 @@ export default function App() {
     });
   }
 
-  function saveToOutbox() {
+  function saveToOutbox(status = "Queued offline") {
     if (!analysis?.draft) return;
 
     const item = {
-      id: Date.now(),
+      id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
       originalMessage: message,
 
       intent: analysis.intent || "Unknown",
@@ -123,9 +131,11 @@ export default function App() {
 
       reply: analysis.draft.touristText || "",
 
-      noorText: analysis.draft.noorText || "",
+      localText: analysis.draft.localText || analysis.draft.noorText || "",
 
-      status: "Queued",
+      status,
+
+      timestamp: new Date().toLocaleString(),
     };
 
     setOutbox((current) => [item, ...current]);
@@ -134,7 +144,7 @@ export default function App() {
   function approveReply() {
     if (!analysis?.draft) return;
 
-    saveToOutbox();
+    saveToOutbox("Ready to send");
 
     setAnalysis((current) => {
       if (!current) return current;
@@ -150,6 +160,43 @@ export default function App() {
     setOutbox((current) =>
       current.filter((item) => item.id !== id)
     );
+  }
+
+  function playLocalAudio() {
+    setAudioStatus("");
+
+    const localText =
+      analysis?.draft?.localText || analysis?.draft?.noorText;
+
+    if (
+      !localText ||
+      typeof window === "undefined" ||
+      !window.speechSynthesis
+    ) {
+      setAudioStatus(
+        "Audio unavailable on this device; local-language text is shown for approval."
+      );
+      return;
+    }
+
+    const voices = window.speechSynthesis.getVoices();
+    const localVoice = voices.find((voice) =>
+      voice.lang.toLowerCase().startsWith("sw")
+    );
+
+    if (!localVoice) {
+      setAudioStatus(
+        "Audio unavailable on this device; local-language text is shown for approval."
+      );
+      return;
+    }
+
+    const utterance = new SpeechSynthesisUtterance(localText);
+    utterance.lang = localVoice.lang;
+    utterance.voice = localVoice;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
+    setAudioStatus("Playing local-language approval audio.");
   }
 
   async function analyzeReviews() {
@@ -200,10 +247,10 @@ export default function App() {
       {/* HEADER */}
       <header style={styles.header}>
         <div>
-          <div style={styles.logo}>NOOR</div>
+          <div style={styles.logo}>GUEST BOOK</div>
 
           <div style={styles.subtitle}>
-            Small AI Guest Book
+            Operator inbox for small tours
           </div>
         </div>
 
@@ -219,8 +266,8 @@ export default function App() {
         </h1>
 
         <p style={styles.description}>
-          Help Noor understand visitor messages, approve safe
-          replies, and learn from guest feedback.
+          Help a small tour operator understand visitor messages,
+          approve safe replies, and learn from guest feedback.
         </p>
       </section>
 
@@ -233,7 +280,7 @@ export default function App() {
             </h2>
 
             <p style={styles.muted}>
-              Enter a tourist message to analyze.
+              Paste a visitor message to analyze.
             </p>
           </div>
         </div>
@@ -241,7 +288,7 @@ export default function App() {
         <textarea
           value={message}
           onChange={(e) => setMessage(e.target.value)}
-          placeholder="Example: Hi Noor, can we book a coffee farm tour tomorrow for 3 people?"
+          placeholder="Example: Hi, can we book a coffee farm tour tomorrow for 3 people?"
           style={styles.textarea}
           rows={4}
         />
@@ -294,8 +341,8 @@ export default function App() {
               </h2>
 
               <p style={styles.muted}>
-                The AI helps Noor understand the request.
-                Noor stays in control.
+                The AI helps the operator understand the request.
+                The operator stays in control.
               </p>
             </div>
 
@@ -348,7 +395,8 @@ export default function App() {
             </h3>
 
             <p style={styles.bodyText}>
-              {analysis.summaryForNoor ||
+              {analysis.summaryForOperator ||
+                analysis.summaryForNoor ||
                 "No summary available."}
             </p>
           </div>
@@ -370,7 +418,7 @@ export default function App() {
                 </p>
 
                 <p style={styles.smallText}>
-                  Noor should confirm these details
+                  The operator should confirm these details
                   before approving the reply.
                 </p>
               </div>
@@ -398,13 +446,30 @@ export default function App() {
                 </div>
 
                 <h3 style={styles.smallHeading}>
-                  What Noor sees
+                  Meaning for operator
                 </h3>
 
                 <p style={styles.bodyText}>
-                  {analysis.draft.noorText ||
+                  {analysis.draft.localText ||
+                    analysis.draft.noorText ||
                     "No local-language meaning available."}
                 </p>
+
+                <button
+                  onClick={playLocalAudio}
+                  style={{
+                    ...styles.secondaryButton,
+                    marginTop: "0.8rem",
+                  }}
+                >
+                  Play local-language audio
+                </button>
+
+                {audioStatus && (
+                  <p style={styles.audioStatus}>
+                    {audioStatus}
+                  </p>
+                )}
               </div>
 
               {/* APPROVAL */}
@@ -436,11 +501,11 @@ export default function App() {
                   </button>
 
                   <button
-                    onClick={saveToOutbox}
-                    disabled={needsPerson}
+                    onClick={() => saveToOutbox()}
+                    disabled={!analysis.draft}
                     style={{
                       ...styles.secondaryButton,
-                      opacity: needsPerson
+                      opacity: !analysis.draft
                         ? 0.4
                         : 1,
                     }}
@@ -503,8 +568,8 @@ export default function App() {
             </h2>
 
             <p style={styles.muted}>
-              Approved replies stay here even after
-              refreshing the page.
+              Approved replies stay on this phone even
+              after refreshing the page.
             </p>
           </div>
 
@@ -534,6 +599,9 @@ export default function App() {
                     {item.groupSize
                       ? `${item.groupSize} people`
                       : "Group size unknown"}
+                    {item.timestamp
+                      ? ` · ${item.timestamp}`
+                      : ""}
                   </p>
 
                   <p style={styles.bodyText}>
@@ -568,7 +636,7 @@ export default function App() {
 
           <p style={styles.muted}>
             Turn several reviews into useful
-            insights for Noor.
+            insights for the operator.
           </p>
         </div>
 
@@ -595,7 +663,7 @@ export default function App() {
           <button
             onClick={() =>
               setReviews(
-                "The coffee tasting was amazing but it was hard to find the farm.\nNoor was kind and the tour felt authentic."
+                "The coffee tasting was amazing but it was hard to find the farm.\nThe host was kind and the tour felt authentic."
               )
             }
             style={styles.secondaryButton}
@@ -628,7 +696,8 @@ export default function App() {
               </h3>
 
               <p style={styles.bodyText}>
-                {reviewAnalysis.recommendation ||
+                {reviewAnalysis.recommendedAction ||
+                  reviewAnalysis.recommendation ||
                   "No recommendation available."}
               </p>
             </div>
@@ -658,22 +727,22 @@ export default function App() {
       <section style={styles.infoGrid}>
         <InfoPanel
           title="Why AI?"
-          text="The system identifies visitor intent and extracts useful patterns from feedback instead of requiring Noor to manually analyze every message."
+          text="The system classifies visitor intent, extracts details, flags uncertainty, and summarizes review themes."
         />
 
         <InfoPanel
           title="Guardrails"
-          text="The AI does not automatically act on behalf of Noor. Uncertain requests are flagged for human review."
+          text="Replies use fixed templates only. The operator approves every reply, and uncertain messages ask for a person."
         />
 
         <InfoPanel
-          title="Data limits"
-          text="The prototype uses a small set of tourism-specific intents and fixed reply templates rather than pretending to understand everything."
+          title="Data grounding"
+          text="The demo is grounded in MASSIVE-style intents, FLORES/NLLB language ideas, tourism review patterns, and disclosed synthetic messages."
         />
       </section>
 
       <footer style={styles.footer}>
-        Small AI for local tourism · Noor Guest Book
+        Small AI for practical tourism workflows · Guest Book
       </footer>
     </main>
   );
@@ -978,6 +1047,13 @@ const styles = {
   smallText: {
     color: "#6b7280",
     lineHeight: 1.5,
+  },
+
+  audioStatus: {
+    color: "#166534",
+    fontSize: "0.85rem",
+    lineHeight: 1.5,
+    marginBottom: 0,
   },
 
   warningBox: {
