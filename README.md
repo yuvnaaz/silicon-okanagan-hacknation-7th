@@ -67,6 +67,22 @@ Run backend checks with:
 python -m unittest backend.test_api
 ```
 
+## Deploy
+
+This repo includes `render.yaml` for a single public Render web service. Render builds the React frontend, then FastAPI serves both the API and the built frontend from one URL.
+
+Use the Render Blueprint flow from GitHub, or configure a Render Web Service with:
+
+```bash
+pip install -r backend/requirements.txt && cd frontend && npm install && npm run build
+```
+
+Start command:
+
+```bash
+cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT
+```
+
 ## Notes
 
 The first backend version is deterministic and offline-safe: no external AI API, fixed templates only, human approval required, and low-confidence messages return `status: "needs_person"` with no draft.

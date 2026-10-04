@@ -7,9 +7,11 @@ from typing import Literal
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 BASE_DIR = Path(__file__).resolve().parent
+FRONTEND_DIST = BASE_DIR.parent / "frontend" / "dist"
 TEMPLATES_PATH = BASE_DIR / "templates.json"
 TESTSET_PATH = BASE_DIR / "testset.json"
 
@@ -139,7 +141,7 @@ async def health_check():
     return {"status": "ok", "service": "guest-book-api"}
 
 
-@app.get("/")
+@app.get("/api")
 async def root():
     return {
         "message": "Guest Book backend is running",
@@ -743,3 +745,7 @@ def choose_review_action(top_themes: list[str], pain_points: list[str]) -> str:
     if "hospitality" in top_themes:
         return "Use the personal host experience as a selling point in follow-up messages."
     return "Ask a person to review these comments before changing the tour offer."
+
+
+if FRONTEND_DIST.exists():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="frontend")

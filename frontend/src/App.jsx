@@ -1,13 +1,18 @@
 import { useState } from 'react';
 
+const API_BASE_URL = import.meta.env.VITE_API_URL || '';
+
 export default function App() {
   const [language, setLanguage] = useState('French');
   const [message, setMessage] = useState('');
   const [messages, setMessages] = useState([]);
+  const [isSending, setIsSending] = useState(false);
+  const [error, setError] = useState('');
   const [showFeedback, setShowFeedback] = useState(false);
   const [rating, setRating] = useState(0);
   const [feedback, setFeedback] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [feedbackInsight, setFeedbackInsight] = useState(null);
 
   const languageData = {
     French: {
@@ -42,27 +47,77 @@ export default function App() {
 
   const currentLanguage = languageData[language];
 
-  function sendMessage() {
+  async function sendMessage() {
     if (!message.trim()) return;
 
+    const textToAnalyze = message.trim();
     const newUserMessage = {
       sender: 'tourist',
-      text: message,
+      text: textToAnalyze,
     };
 
-    const aiMessage = {
-      sender: 'ai',
-      text: currentLanguage.reply,
-    };
-
-    setMessages([...messages, newUserMessage, aiMessage]);
+    setMessages((currentMessages) => [...currentMessages, newUserMessage]);
     setMessage('');
+    setError('');
+    setIsSending(true);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/analyze`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: textToAnalyze }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Could not analyze this message.');
+      }
+
+      const analysis = await response.json();
+      const aiMessage = {
+        sender: 'ai',
+        text:
+          analysis.status === 'needs_person'
+            ? 'Not sure - ask a person to review this message.'
+            : analysis.draft?.touristText || currentLanguage.reply,
+        analysis,
+      };
+
+      setMessages((currentMessages) => [...currentMessages, aiMessage]);
+    } catch (sendError) {
+      setError(sendError.message);
+      setMessages((currentMessages) => [
+        ...currentMessages,
+        {
+          sender: 'ai',
+          text: 'I could not reach the backend. Please try again when the connection is back.',
+        },
+      ]);
+    } finally {
+      setIsSending(false);
+    }
   }
 
-  function submitFeedback() {
+  async function submitFeedback() {
     if (!rating || !feedback.trim()) return;
 
-    setSubmitted(true);
+    setError('');
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/reviews/analyze`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reviews: [feedback] }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Could not analyze feedback.');
+      }
+
+      setFeedbackInsight(await response.json());
+      setSubmitted(true);
+    } catch (feedbackError) {
+      setError(feedbackError.message);
+    }
   }
 
   return (
@@ -164,9 +219,44 @@ export default function App() {
                   }
                 >
                   {msg.text}
+                  {msg.analysis && (
+                    <div style={styles.analysisCard}>
+                      <div style={styles.analysisLine}>
+                        <strong>For Noor:</strong> {msg.analysis.summaryForNoor}
+                      </div>
+                      <div style={styles.analysisLine}>
+                        <strong>Intent:</strong> {msg.analysis.intent}
+                      </div>
+                      <div style={styles.analysisLine}>
+                        <strong>Group:</strong>{' '}
+                        {msg.analysis.slots.groupSize.value || 'unknown'} ·{' '}
+                        <strong>Date:</strong>{' '}
+                        {msg.analysis.slots.date.value ||
+                          msg.analysis.slots.date.raw ||
+                          'unknown'}
+                      </div>
+                      {msg.analysis.uncertainFields.length > 0 && (
+                        <div style={styles.warningText}>
+                          Check: {msg.analysis.uncertainFields.join(', ')}
+                        </div>
+                      )}
+                      {msg.analysis.draft?.noorText && (
+                        <div style={styles.analysisLine}>
+                          <strong>Noor sees:</strong> {msg.analysis.draft.noorText}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
+
+            {isSending && (
+              <div style={styles.aiMessage}>
+                <div style={styles.aiAvatar}>N</div>
+                <div style={styles.bubble}>Analyzing the message...</div>
+              </div>
+            )}
 
             {messages.length === 0 && (
               <div style={styles.exampleBox}>
@@ -198,11 +288,11 @@ export default function App() {
                         ? '¿Qué actividades recomienda?'
                         : language === 'German'
                         ? 'Welche Aktivitäten empfehlen Sie?'
-                        : 'What activities do you recommend?'
+                        : 'Hi Noor, can we book a coffee farm tour tomorrow for 3 people?'
                     )
                   }
                 >
-                  🗺️ Ask about activities
+                  🗺️ Ask about booking
                 </button>
               </div>
             )}
@@ -221,12 +311,14 @@ export default function App() {
             />
 
             <button onClick={sendMessage} style={styles.sendButton}>
-              Send <span>→</span>
+              {isSending ? 'Sending...' : 'Send'} <span>→</span>
             </button>
           </div>
 
+          {error && <div style={styles.errorText}>{error}</div>}
+
           <div style={styles.aiNotice}>
-            ✨ Noor automatically helps bridge the language gap.
+            Noor uses fixed safe replies and asks for help when unsure.
           </div>
         </section>
 
@@ -260,6 +352,18 @@ export default function App() {
                 Noor will use your feedback to help improve future
                 guest experiences.
               </p>
+              {feedbackInsight && (
+                <div style={styles.feedbackInsight}>
+                  <div>
+                    <strong>Top themes:</strong>{' '}
+                    {feedbackInsight.topThemes.join(', ') || 'none found'}
+                  </div>
+                  <div>
+                    <strong>Recommended action:</strong>{' '}
+                    {feedbackInsight.recommendedAction}
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <div>
@@ -612,6 +716,36 @@ const styles = {
     fontSize: '10px',
   },
 
+  analysisCard: {
+    marginTop: '12px',
+    padding: '12px',
+    borderRadius: '10px',
+    background: 'rgba(255,255,255,0.65)',
+    border: '1px solid rgba(23,61,42,0.14)',
+    color: '#26372d',
+  },
+
+  analysisLine: {
+    fontSize: '12px',
+    lineHeight: '1.5',
+    marginBottom: '6px',
+  },
+
+  warningText: {
+    fontSize: '12px',
+    lineHeight: '1.5',
+    marginBottom: '6px',
+    color: '#8a5a00',
+    fontWeight: '700',
+  },
+
+  errorText: {
+    color: '#9f1d1d',
+    fontSize: '12px',
+    padding: '0 20px 12px',
+    textAlign: 'center',
+  },
+
   feedbackSection: {
     marginTop: '35px',
     background: '#173d2a',
@@ -684,6 +818,16 @@ const styles = {
   thankYou: {
     textAlign: 'center',
     padding: '15px',
+  },
+
+  feedbackInsight: {
+    margin: '20px auto 0',
+    maxWidth: '620px',
+    padding: '16px',
+    borderRadius: '14px',
+    background: 'rgba(255,255,255,0.1)',
+    lineHeight: '1.6',
+    textAlign: 'left',
   },
 
   checkCircle: {
