@@ -11,6 +11,20 @@ const demoMessages = [
   "purple bicycle window ocean",
 ];
 
+function getSlotValue(slot) {
+  if (slot == null) return null;
+  if (typeof slot === "object") return slot.value ?? null;
+  return slot;
+}
+
+function getGroupSize(slot) {
+  const value = getSlotValue(slot);
+
+  if (value == null || value === "") return null;
+
+  return value;
+}
+
 export default function App() {
   const [message, setMessage] = useState("");
   const [analysis, setAnalysis] = useState(null);
